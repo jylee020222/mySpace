@@ -1012,6 +1012,34 @@
       }
 
       /**
+       * 카메라 위치(x, y, z)와 주시점(target)을 동일한 진행 비율로 동시에 선형 보간하여
+       * y축 하강과 수평 이동·시선 전환이 처음부터 끝까지 일정한 비율로 함께 이루어지도록 처리
+       */
+      function smoothTransitionCamera(
+        desiredCamPos,
+        desiredTarget,
+        posLerp,
+        maxPosStep,
+      ) {
+        const posDelta = desiredCamPos.clone().sub(camera.position);
+        const totalDist = posDelta.length();
+
+        if (totalDist > 0.0001) {
+          let effectiveLerp = posLerp;
+          const stepLen = totalDist * posLerp;
+          if (stepLen > maxPosStep) {
+            effectiveLerp = maxPosStep / totalDist;
+          }
+
+          // 카메라 위치(x, y, z)와 주시점(target)을 정확히 같은 비율(effectiveLerp)로 동시 이동
+          camera.position.addScaledVector(posDelta, effectiveLerp);
+          controls.target.lerp(desiredTarget, effectiveLerp);
+        } else {
+          controls.target.lerp(desiredTarget, posLerp);
+        }
+      }
+
+      /**
        * 파일명에 숫자가 포함된 개체들의 머리 위 말풍선 주기(5초 표시 / 2초 숨김) 및 화면 좌표 동기화
        * 개체 선택 시 모든 말풍선을 숨기고, 선택 해제 시 각 개체 고유의 주기로 다시 시작
        */
