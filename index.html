@@ -603,10 +603,10 @@
           const ent = floatingEntities[i];
 
           if (ent === selectedEntity) {
-            // 선택된 개체는 상하 부유 외의 모든 움직임을 멈추고 개체 기준 아주 살짝 오른쪽(-0.21 rad ≈ 12도)을 바라봄
+            // 선택된 개체는 상하 부유 외의 모든 움직임을 멈추고 개체 기준 아주 살짝 오른쪽(-0.105 rad ≈ 6도)을 바라봄
             ent.currentSpeed = 0;
             ent.targetSpeed = 0;
-            ent.targetYaw = -0.21;
+            ent.targetYaw = -0.105;
 
             let angleDiff = ent.targetYaw - ent.currentYaw;
             while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
