@@ -376,8 +376,11 @@
 
           raycaster.setFromCamera(pointer, camera);
 
-          // 현재 부유 중인 모든 GLB 개체의 메시를 대상으로 교차 검사
-          const entityGroups = floatingEntities.map((ent) => ent.group);
+          // 현재 부유 중인 개체 중 파일명에 숫자가 포함된 선택 가능 개체만 교차 검사 대상으로 설정
+          const selectableEntities = floatingEntities.filter(
+            (ent) => ent.isSelectable,
+          );
+          const entityGroups = selectableEntities.map((ent) => ent.group);
           const intersects = raycaster.intersectObjects(entityGroups, true);
 
           if (intersects.length > 0) {
@@ -385,7 +388,7 @@
             let hitObj = intersects[0].object;
             let matchedEntity = null;
             while (hitObj) {
-              matchedEntity = floatingEntities.find(
+              matchedEntity = selectableEntities.find(
                 (ent) => ent.group === hitObj,
               );
               if (matchedEntity) break;
@@ -466,9 +469,15 @@
           let loadedCount = 0;
           glbFiles.forEach((file) => {
             const blobUrl = URL.createObjectURL(file);
-            loadGLBFromUrl(blobUrl, true, () => {
-              loadedCount++;
-            });
+            loadGLBFromUrl(
+              blobUrl,
+              true,
+              () => {
+                loadedCount++;
+              },
+              null,
+              file.name,
+            );
           });
         });
       }
@@ -1011,6 +1020,7 @@
                   prefetched.url,
                   handleSingleSuccess,
                   () => fallbackTryCandidates(cleanName),
+                  cleanName,
                 );
               } else {
                 fallbackTryCandidates(cleanName);
@@ -1039,9 +1049,15 @@
               candidates[idx].split("/").map(encodeURIComponent).join("/"),
               baseHref,
             ).href;
-            loadGLBFromUrl(encodedPath, false, handleSingleSuccess, () => {
-              tryNextCandidate(idx + 1);
-            });
+            loadGLBFromUrl(
+              encodedPath,
+              false,
+              handleSingleSuccess,
+              () => {
+                tryNextCandidate(idx + 1);
+              },
+              cleanName,
+            );
           };
 
           tryNextCandidate(0);
@@ -1051,7 +1067,13 @@
       /**
        * 선행 다운로드된 ArrayBuffer를 즉시 파싱하여 씬에 배치
        */
-      function parseGLBBuffer(buffer, resourceUrl, onSuccess, onError) {
+      function parseGLBBuffer(
+        buffer,
+        resourceUrl,
+        onSuccess,
+        onError,
+        fileName = "",
+      ) {
         const loader = getSharedGLTFLoader();
         const resourceDir = resourceUrl.substring(
           0,
@@ -1062,7 +1084,7 @@
             buffer,
             resourceDir,
             (gltf) => {
-              setupLoadedGLTFScene(gltf);
+              setupLoadedGLTFScene(gltf, fileName);
               if (onSuccess) onSuccess();
             },
             (err) => {
@@ -1077,7 +1099,7 @@
       /**
        * 파싱된 GLTF 씬을 정규화하고 평면 위 높이 0.5 및 그림자와 함께 배치
        */
-      function setupLoadedGLTFScene(gltf) {
+      function setupLoadedGLTFScene(gltf, fileName = "") {
         const model = gltf.scene;
         const group = new THREE.Group();
         group.add(model);
@@ -1129,7 +1151,10 @@
         group.rotation.y = initialYaw;
 
         const initialSpeed = Math.random() * 2.0;
+        const normalizedFileName = String(fileName || "");
         const entity = {
+          fileName: normalizedFileName,
+          isSelectable: /\d/.test(normalizedFileName), // 파일명에 숫자가 포함된 경우에만 선택 가능
           group: group,
           shadowMesh: shadowMesh,
           shadowBaseScale: shadowBaseScale,
@@ -1155,6 +1180,7 @@
         isBlobUrl = false,
         onSuccess = null,
         onError = null,
+        fileName = "",
       ) {
         const loader = getSharedGLTFLoader();
 
@@ -1162,7 +1188,7 @@
           loader.load(
             url,
             (gltf) => {
-              setupLoadedGLTFScene(gltf);
+              setupLoadedGLTFScene(gltf, fileName);
 
               if (isBlobUrl) URL.revokeObjectURL(url);
               if (onSuccess) onSuccess();
