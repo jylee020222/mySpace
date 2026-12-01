@@ -106,7 +106,7 @@
     <!-- 제어 패널 없이 오직 3차원 공간만 보여주는 전체 화면 캔버스 -->
     <div id="canvas-container"></div>
     <div id="drop-overlay">
-      .glb 파일들을 여기에 놓아 평면 위(높이 1.0)에 띄우기
+      .glb 파일들을 여기에 놓아 평면 위(높이 0.5)에 띄우기
     </div>
     <div id="status-toast"></div>
 
@@ -133,8 +133,8 @@
       const INITIAL_CAM_TARGET = new THREE.Vector3(0, 0, 0);
       let isResettingCamera = false;
 
-      // 부유 기준 높이 설정 (평면 y = 0 기준 1.0 위)
-      const FLOAT_BASE_HEIGHT = 1.0;
+      // 부유 기준 높이 설정 (평면 y = 0 기준 0.5 위)
+      const FLOAT_BASE_HEIGHT = 0.5;
 
       // 캐릭터 바로 아래 바닥 그림자용 부드러운 방사형 그라데이션 텍스처
       let shadowBlobTexture = null;
@@ -196,7 +196,6 @@
         "Helmet_Bell.glb",
         "Key_Lock.glb",
         "Lemon_Squeezer.glb",
-        "Marshmallow_Cocoa.glb",
         "Origami_Crane.glb",
         "Paint_Palette.glb",
         "Pancake_Syrup.glb",
@@ -479,19 +478,15 @@
           return new THREE.Vector3(0, FLOAT_BASE_HEIGHT, 0);
         }
 
-        // 현재 개체들의 무게중심 및 평균 크기(지름) 계산
-        let sumX = 0;
-        let sumZ = 0;
+        // 스폰 기준점을 원점(0, 0) 근처로 유지해 전체 평균 위치가 (0, 0, 0)에 수렴하도록 설정
         let sumSize = newRadius * 2;
         for (let i = 0; i < floatingEntities.length; i++) {
-          sumX += floatingEntities[i].group.position.x;
-          sumZ += floatingEntities[i].group.position.z;
           sumSize += floatingEntities[i].radius * 2;
         }
-        const centerX = sumX / floatingEntities.length;
-        const centerZ = sumZ / floatingEntities.length;
+        const centerX = 0;
+        const centerZ = 0;
         const avgEntitySize = sumSize / (floatingEntities.length + 1);
-        const maxClusterRadius = Math.max(newRadius * 3, avgEntitySize * 6.0);
+        const maxClusterRadius = Math.max(newRadius * 3, avgEntitySize * 5.0);
 
         for (let attempt = 0; attempt < 80; attempt++) {
           const angle = Math.random() * Math.PI * 2;
@@ -757,6 +752,47 @@
               const pos = floatingEntities[i].group.position;
               pos.x -= (pos.x - centerX) * pullRatio;
               pos.z -= (pos.z - centerZ) * pullRatio;
+            }
+          }
+        }
+
+        // 3-2. 전체 개체들의 평균 위치(무게중심)가 항상 원점 (0, 0, 0) 부근을 유지하도록 중심 보정
+        if (count > 0) {
+          let sumX = 0;
+          let sumZ = 0;
+          let movableCount = 0;
+          for (let i = 0; i < count; i++) {
+            sumX += floatingEntities[i].group.position.x;
+            sumZ += floatingEntities[i].group.position.z;
+            if (floatingEntities[i] !== selectedEntity) {
+              movableCount++;
+            }
+          }
+          const avgX = sumX / count;
+          const avgZ = sumZ / count;
+          const originDist = Math.hypot(avgX, avgZ);
+
+          if (originDist > 0.05 && movableCount > 0) {
+            // 선택되지 않은 개체들만 부드럽게 원점 반대 방향으로 보정해 평균 좌표를 (0, 0, 0)으로 유지
+            const recenterStrength =
+              Math.min(1, delta * 1.8) * (count / movableCount);
+            for (let i = 0; i < count; i++) {
+              const ent = floatingEntities[i];
+              if (ent === selectedEntity) continue;
+              ent.group.position.x -= avgX * recenterStrength;
+              ent.group.position.z -= avgZ * recenterStrength;
+
+              // 평균 위치가 원점에서 멀어질수록 개체들의 목표 방향도 원점 쪽으로 자연스럽게 유도
+              if (originDist > avgEntitySize * 1.2) {
+                const toOriginYaw = Math.atan2(
+                  -ent.group.position.x,
+                  -ent.group.position.z,
+                );
+                let yawDiff = toOriginYaw - ent.targetYaw;
+                while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
+                while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
+                ent.targetYaw += yawDiff * Math.min(1, delta * 1.2);
+              }
             }
           }
         }
