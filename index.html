@@ -114,7 +114,6 @@
         position: absolute;
         left: 0;
         top: 0;
-        transform: translate(-50%, -100%);
         background: rgba(255, 255, 255, 0.96);
         color: #242938;
         font-family:
@@ -134,7 +133,7 @@
         border: 1.5px solid rgba(155, 164, 214, 0.45);
         opacity: 0;
         visibility: hidden;
-        transition: opacity 0.28s ease;
+        transition: opacity 0.25s ease;
         will-change: transform, opacity;
       }
 
@@ -1048,25 +1047,34 @@
 
       function updateSpeechBubbles(delta) {
         const count = floatingEntities.length;
+        if (count === 0) return;
+
         const widthHalf = window.innerWidth * 0.5;
         const heightHalf = window.innerHeight * 0.5;
 
         for (let i = 0; i < count; i++) {
           const ent = floatingEntities[i];
-          if (!ent.speechBubbleEl) continue;
+          const el = ent.speechBubbleEl;
+          if (!el) continue;
 
           // 개체가 선택된 상태에서는 모든 말풍선 즉시 숨김
           if (selectedEntity !== null) {
-            ent.speechBubbleEl.classList.remove("visible");
+            if (ent.speechVisible) {
+              el.classList.remove("visible");
+              ent.speechVisible = false;
+            }
             continue;
           }
 
-          // 개체마다 서로 다른 위상(speechCycleOffset)으로 7초 주기(5초 표시 + 2초 숨김) 반복
+          // 개체마다 서로 다른 위상으로 7초 주기(5초 표시 + 2초 숨김) 반복
           ent.speechTimer = (ent.speechTimer + delta) % 7.0;
-          const isBubbleActive = ent.speechTimer < 5.0;
+          const shouldShow = ent.speechTimer < 5.0;
 
-          if (!isBubbleActive) {
-            ent.speechBubbleEl.classList.remove("visible");
+          if (!shouldShow) {
+            if (ent.speechVisible) {
+              el.classList.remove("visible");
+              ent.speechVisible = false;
+            }
             continue;
           }
 
@@ -1080,15 +1088,23 @@
 
           // 카메라 뒤쪽(z > 1)에 있는 경우 숨김 처리
           if (_headProjected.z > 1) {
-            ent.speechBubbleEl.classList.remove("visible");
+            if (ent.speechVisible) {
+              el.classList.remove("visible");
+              ent.speechVisible = false;
+            }
             continue;
           }
 
-          const screenX = _headProjected.x * widthHalf + widthHalf;
-          const screenY = -(_headProjected.y * heightHalf) + heightHalf;
+          const screenX = Math.round(_headProjected.x * widthHalf + widthHalf);
+          const screenY = Math.round(
+            -(_headProjected.y * heightHalf) + heightHalf,
+          );
 
-          ent.speechBubbleEl.style.transform = `translate3d(${screenX.toFixed(1)}px, ${screenY.toFixed(1)}px, 0) translate(-50%, -100%)`;
-          ent.speechBubbleEl.classList.add("visible");
+          el.style.transform = `translate3d(${screenX}px, ${screenY}px, 0) translate(-50%, -100%)`;
+          if (!ent.speechVisible) {
+            el.classList.add("visible");
+            ent.speechVisible = true;
+          }
         }
       }
 
@@ -1303,6 +1319,7 @@
           fileName: normalizedFileName,
           isSelectable: isSelectable,
           speechBubbleEl: speechBubbleEl,
+          speechVisible: false,
           // 개체마다 서로 다른 타이밍으로 5초 표시 / 2초 숨김이 교차되도록 0 ~ 7초 사이 고유 오프셋 설정
           speechTimer:
             (floatingEntities.length * 2.3 + Math.random() * 1.5) % 7.0,
