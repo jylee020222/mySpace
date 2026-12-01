@@ -101,7 +101,7 @@
         display: none;
       }
 
-      /* 개체 머리 위 말풍선 컨테이너 및 말풍선 스타일 (Apple SD Gothic Neo, 18pt) */
+      /* 개체 머리 위 말풍선 컨테이너 및 말풍선 스타일 (Apple SD Gothic Neo, 10pt) */
       #speech-bubble-layer {
         position: fixed;
         inset: 0;
@@ -122,14 +122,15 @@
           BlinkMacSystemFont,
           "Malgun Gothic",
           sans-serif;
-        font-size: 18pt;
+        font-size: 10pt;
         font-weight: 600;
         line-height: 1.35;
         letter-spacing: -0.02em;
-        padding: 10px 18px;
-        border-radius: 18px;
-        white-space: nowrap;
-        box-shadow: 0 8px 22px rgba(65, 62, 115, 0.18);
+        padding: 6px 12px;
+        border-radius: 12px;
+        white-space: pre-line;
+        text-align: left;
+        box-shadow: 0 6px 16px rgba(65, 62, 115, 0.16);
         border: 1.5px solid rgba(155, 164, 214, 0.45);
         opacity: 0;
         visibility: hidden;
@@ -141,9 +142,9 @@
         content: "";
         position: absolute;
         left: 50%;
-        bottom: -8px;
+        bottom: -6px;
         transform: translateX(-50%);
-        border-width: 8px 7px 0 7px;
+        border-width: 6px 5px 0 5px;
         border-style: solid;
         border-color: rgba(255, 255, 255, 0.96) transparent transparent
           transparent;
@@ -298,11 +299,11 @@
       // =========================================================================
       const ENTITY_SPEECH_BUBBLES = {
         "1. Ukulele.glb":
-          "기타가 조금씩 늘고 있다는 걸 느끼면 괜히 뿌듯하고 기분이 좋아~",
+          "기타가 조금씩 늘고\n있다는 걸 느끼면 괜히\n뿌듯하고 기분이 좋아~",
         "2. Sleep_Mask_Pillow.glb":
-          "포근한 침대에 누워 푹 쉴 때 제일 편안한 것 같아!",
+          "포근한 침대에 누워 푹\n쉴 때 제일 편안한 것 같아!",
         "3. Party_Hat_Card.glb":
-          "친구가 내가 잊고 있던 순간까지 기억해주면 괜히 더 고맙고 마음이 따뜻해져!",
+          "친구가 내가 잊고 있던\n순간까지 기억해주면 괜히\n더 고맙고 마음이 따뜻해져!",
       };
 
       // 페이지 진입 즉시 브라우저 캐시/병렬 프리페치 시작 (window.onload 이전 네트워크 유휴 시간 제거)
