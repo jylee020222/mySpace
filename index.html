@@ -433,12 +433,12 @@
         });
 
         domElement.addEventListener("pointerup", (e) => {
-          // 드래그 회전(5px 이상 이동)이 아닌 순수 클릭일 때만 처리
+          // 드래그 회전(12px 이상 이동)이 아닌 순수 클릭일 때만 처리
           const moveDist = Math.hypot(
             e.clientX - pointerDownPos.x,
             e.clientY - pointerDownPos.y,
           );
-          if (moveDist > 5) return;
+          if (moveDist > 12) return;
 
           const rect = domElement.getBoundingClientRect();
           pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
@@ -466,6 +466,12 @@
             }
 
             if (matchedEntity) {
+              // 이미 선택된 개체를 다시 클릭하면 선택 해제 및 기본 시점으로 복귀
+              if (selectedEntity === matchedEntity) {
+                clearSelectionAndResetView();
+                return;
+              }
+
               selectedEntity = matchedEntity;
               // 시선의 z축 방향은 -z를 유지하도록 카메라가 캐릭터의 +z 쪽 위치로 이동
               selectedViewDir = new THREE.Vector3(0, 0, 1);
@@ -485,14 +491,9 @@
        * 개체 선택 해제 및 초기 기본 카메라 시점으로 복귀 시작
        */
       function clearSelectionAndResetView() {
-        if (
-          selectedEntity !== null ||
-          camera.position.distanceTo(INITIAL_CAM_POS) > 0.2
-        ) {
-          selectedEntity = null;
-          selectedViewDir = null;
-          isResettingCamera = true;
-        }
+        selectedEntity = null;
+        selectedViewDir = null;
+        isResettingCamera = true;
       }
 
       /**
