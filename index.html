@@ -950,7 +950,7 @@
             targetPos.z + selectedViewDir.z * desiredDist,
           );
 
-          // 개체가 화면 좌우 기준 90% 지점(중앙 50%에서 오른쪽으로 40% 이동)에 오도록 주시점 수평 오프셋 계산
+          // 개체가 화면 좌우 기준 90% 지점(NDC x = +0.8)에 정확히 위치하도록 주시점 수평 오프셋 계산
           const objectCenter = new THREE.Vector3(
             targetPos.x,
             baseY + selectedEntity.height * 0.45,
@@ -964,14 +964,15 @@
             .crossVectors(forwardDir, new THREE.Vector3(0, 1, 0))
             .normalize();
           const viewDist = desiredCamPos.distanceTo(objectCenter);
+          // NDC x = +0.8 (화면 왼쪽 0% -> 오른쪽 100% 기준 90% 지점)에 투영되기 위한 수평 오프셋
+          const ndcX = 0.8;
           const halfWidthAtTarget =
             viewDist *
             Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) *
             camera.aspect;
-          // 화면 중앙(0.5)과 0.90 지점의 차이(0.40 = 0.8 * 0.5)만큼 주시점을 왼쪽(-rightDir)으로 이동
           const desiredTarget = objectCenter
             .clone()
-            .addScaledVector(rightDir, -halfWidthAtTarget * 0.8);
+            .addScaledVector(rightDir, -halfWidthAtTarget * ndcX);
 
           // 개체 선택 해제(초기화) 시와 동일한 속도 및 x, y, z 동시 직선 보간 움직임 적용
           smoothTransitionCamera(
