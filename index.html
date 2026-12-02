@@ -668,7 +668,8 @@
             selectedEntity.radius * 4.5,
             selectedEntity.height * 2.8,
           );
-          const desiredDist = baseDist / 0.8;
+          // 개체 선택 시 지금보다 1.2배 더 가까이(크게) 보이도록 목표 거리 축소
+          const desiredDist = baseDist / 0.8 / 1.2;
 
           // 선택된 개체와 목표 정면 카메라 사이의 시야선 구간 계산
           viewLineStart = new THREE.Vector2(targetPos.x, targetPos.z);
@@ -937,42 +938,38 @@
             selectedEntity.radius * 4.5,
             selectedEntity.height * 2.8,
           );
-          const desiredDist = baseDist / 0.8;
+          // 개체 선택 시 지금보다 1.2배 더 가까이(크게) 보이도록 목표 거리 축소
+          const desiredDist = baseDist / 0.8 / 1.2;
 
           if (!selectedViewDir) {
             selectedViewDir = new THREE.Vector3(0, 0, 1);
           }
-          // 선택된 개체의 +z 쪽 정면 수평 눈높이에서 -z 방향을 바라보는 목표 카메라 위치 계산 (점프 중 카메라가 함께 들썩이지 않도록 기준 높이 고정)
-          const baseY = FLOAT_BASE_HEIGHT;
-          const desiredCamPos = new THREE.Vector3(
-            targetPos.x + selectedViewDir.x * desiredDist,
-            baseY + Math.max(1.2, selectedEntity.height * 0.55),
-            targetPos.z + selectedViewDir.z * desiredDist,
-          );
 
-          // 개체가 화면 좌우 기준 90% 지점(NDC x = +0.8)에 정확히 위치하도록 주시점 수평 오프셋 계산
+          // 개체가 화면 좌우 기준 85% 지점(NDC x = +0.7)에 정확히 위치하도록 카메라 및 주시점 수평 오프셋 계산
+          const baseY = FLOAT_BASE_HEIGHT;
           const objectCenter = new THREE.Vector3(
             targetPos.x,
             baseY + selectedEntity.height * 0.45,
             targetPos.z,
           );
-          const forwardDir = objectCenter
-            .clone()
-            .sub(desiredCamPos)
-            .normalize();
-          const rightDir = new THREE.Vector3()
-            .crossVectors(forwardDir, new THREE.Vector3(0, 1, 0))
-            .normalize();
-          const viewDist = desiredCamPos.distanceTo(objectCenter);
-          // NDC x = +0.8 (화면 왼쪽 0% -> 오른쪽 100% 기준 90% 지점)에 투영되기 위한 수평 오프셋
-          const ndcX = 0.8;
+          // 85% 지점 -> NDC x = (0.85 - 0.5) * 2 = 0.7
+          const ndcX = 0.7;
           const halfWidthAtTarget =
-            viewDist *
+            desiredDist *
             Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) *
             camera.aspect;
-          const desiredTarget = objectCenter
-            .clone()
-            .addScaledVector(rightDir, -halfWidthAtTarget * ndcX);
+          const horizontalShift = halfWidthAtTarget * ndcX;
+
+          const desiredCamPos = new THREE.Vector3(
+            targetPos.x + selectedViewDir.x * desiredDist - horizontalShift,
+            baseY + Math.max(1.2, selectedEntity.height * 0.55),
+            targetPos.z + selectedViewDir.z * desiredDist,
+          );
+          const desiredTarget = new THREE.Vector3(
+            objectCenter.x - horizontalShift,
+            objectCenter.y,
+            objectCenter.z,
+          );
 
           // 개체 선택 해제(초기화) 시와 동일한 속도 및 x, y, z 동시 직선 보간 움직임 적용
           smoothTransitionCamera(
