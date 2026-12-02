@@ -952,7 +952,7 @@
           // 화면 중앙(0.5)과 0.75 지점의 차이인 0.5 * halfWidth만큼 주시점을 왼쪽(-rightDir)으로 이동
           const desiredTarget = objectCenter
             .clone()
-            .addScaledVector(rightDir, -halfWidthAtTarget * 0.7);
+            .addScaledVector(rightDir, -halfWidthAtTarget * 0.3);
 
           // 개체 선택 해제(초기화) 시와 동일한 속도 및 x, y, z 동시 직선 보간 움직임 적용
           smoothTransitionCamera(
