@@ -1,0 +1,12 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="46" height="46" viewBox="0 0 46 46" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Group 563">
+<g id="Ellipse 82">
+<circle cx="23" cy="23" r="23" fill="#6F7898" fill-opacity="0.5"/>
+<circle cx="23" cy="23" r="22.6" stroke-width="0.8" stroke="#E8ECFA" stroke-opacity="0.5"/>
+</g>
+<g id="icon/home">
+<path id="Vector" d="M12.92 20.981C12.92 20.237 13.256 19.541 13.82 19.085L21.476 12.725C21.9054 12.372 22.4441 12.179 23 12.179C23.5559 12.179 24.0946 12.372 24.524 12.725L32.18 19.085C32.744 19.541 33.08 20.237 33.08 20.981V31.421C33.08 32.0575 32.8271 32.668 32.3771 33.118C31.927 33.5681 31.3165 33.821 30.68 33.821H15.32C14.6835 33.821 14.073 33.5681 13.6229 33.118C13.1729 32.668 12.92 32.0575 12.92 31.421V20.981Z" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" stroke="#E8ECFA"/>
+<path id="Vector_2" d="M20.12 33.821V27.701C20.12 27.3509 20.2591 27.0152 20.5066 26.7676C20.7542 26.5201 21.0899 26.381 21.44 26.381H24.56C24.9101 26.381 25.2458 26.5201 25.4934 26.7676C25.7409 27.0152 25.88 27.3509 25.88 27.701V33.821" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" stroke="#E8ECFA"/>
+</g>
+</g>
+</svg>

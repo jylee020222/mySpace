@@ -1,0 +1,22 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="558.746" height="585.383" viewBox="0 0 558.746 585.383" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Mask group">
+<g id="Ellipse 55" filter="url(#filter0_f_0_35)">
+<ellipse cx="279.373" cy="292.692" rx="265.373" ry="278.692" fill="url(#paint0_radial_0_35)" fill-opacity="0.8"/>
+</g>
+</g>
+<defs>
+<filter id="filter0_f_0_35" x="-2.08616e-07" y="0" width="558.746" height="585.383" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>
+<feGaussianBlur stdDeviation="7" result="effect1_foregroundBlur_0_35"/>
+</filter>
+<radialGradient id="paint0_radial_0_35" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(279.373 292.692) rotate(90) scale(278.692 265.373)">
+<stop stop-color="#F2FBF9" stop-opacity="0"/>
+<stop offset="0.111" stop-color="#BAE9DD" stop-opacity="0.75"/>
+<stop offset="0.42215" stop-color="#A9E3D5"/>
+<stop offset="0.7333" stop-color="#D4DDAF" stop-opacity="0.5"/>
+<stop offset="0.89332" stop-color="#FFD88A"/>
+<stop offset="1" stop-color="#FFE0A1" stop-opacity="0.75"/>
+</radialGradient>
+</defs>
+</svg>

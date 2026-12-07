@@ -1,0 +1,1292 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>3D 공간 속 평면 (C1CFF5)</title>
+    <!-- 외부 스크립트 최우선 선행 로드 -->
+    <link
+      rel="preload"
+      href="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"
+      as="script"
+    />
+    <link
+      rel="preload"
+      href="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"
+      as="script"
+    />
+    <link
+      rel="preload"
+      href="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"
+      as="script"
+    />
+    <!-- Three.js r128 및 OrbitControls 로드 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <!-- GLTFLoader 로드 (.glb/.gltf 모델 불러오기) -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        /* 연보라빛 3차원 공간 배경 (#CEC7EF) */
+        background: #cec7ef;
+        user-select: none;
+      }
+
+      #canvas-container {
+        position: fixed;
+        inset: 0;
+        width: 100vw;
+        height: 100vh;
+      }
+
+      canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        outline: none;
+      }
+
+      /* 드래그 앤 드롭 안내 오버레이 (드래그 시에만 표시) */
+      #drop-overlay {
+        position: fixed;
+        inset: 0;
+        background: rgba(214, 224, 250, 0.72);
+        backdrop-filter: blur(4px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-family:
+          -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        font-size: 1.25rem;
+        font-weight: 600;
+        color: #3b4252;
+        border: 3px dashed #7b8ec8;
+        z-index: 10;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.2s ease;
+      }
+
+      #drop-overlay.active {
+        opacity: 1;
+      }
+
+      /* 파일 로드 상태 및 오류 알림 배너 */
+      #status-toast {
+        position: fixed;
+        left: 16px;
+        bottom: 16px;
+        max-width: min(90vw, 460px);
+        background: rgba(30, 34, 45, 0.88);
+        color: #f8fafc;
+        font-family:
+          -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        font-size: 0.85rem;
+        line-height: 1.5;
+        padding: 12px 16px;
+        border-radius: 10px;
+        z-index: 20;
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.2);
+        display: none;
+      }
+
+      /* 개체 머리 위 말풍선 컨테이너 및 말풍선 스타일 (Apple SD Gothic Neo, 10pt) */
+      #speech-bubble-layer {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        overflow: hidden;
+        z-index: 5;
+      }
+
+      .entity-speech-bubble {
+        position: absolute;
+        left: 0;
+        top: 0;
+        background: rgba(255, 255, 255, 0.96);
+        color: #242938;
+        font-family:
+          "Apple SD Gothic Neo",
+          -apple-system,
+          BlinkMacSystemFont,
+          "Malgun Gothic",
+          sans-serif;
+        font-size: 10pt;
+        font-weight: 600;
+        line-height: 1.35;
+        letter-spacing: -0.02em;
+        padding: 6px 12px;
+        border-radius: 12px;
+        white-space: pre-line;
+        text-align: left;
+        box-shadow: 0 6px 16px rgba(65, 62, 115, 0.16);
+        border: 1.5px solid rgba(155, 164, 214, 0.45);
+        opacity: 0;
+        visibility: hidden;
+        transition: opacity 0.25s ease;
+        will-change: transform, opacity;
+      }
+
+      .entity-speech-bubble::after {
+        content: "";
+        position: absolute;
+        left: 50%;
+        bottom: -6px;
+        transform: translateX(-50%);
+        border-width: 6px 5px 0 5px;
+        border-style: solid;
+        border-color: rgba(255, 255, 255, 0.96) transparent transparent
+          transparent;
+      }
+
+      .entity-speech-bubble.visible {
+        opacity: 1;
+        visibility: visible;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- 제어 패널 없이 오직 3차원 공간만 보여주는 전체 화면 캔버스 -->
+    <div id="canvas-container"></div>
+    <!-- 파일명에 숫자가 포함된 개체들의 머리 위 말풍선 레이어 -->
+    <div id="speech-bubble-layer"></div>
+    <div id="drop-overlay">
+      .glb 파일들을 여기에 놓아 평면 위(높이 0.5)에 띄우기
+    </div>
+    <div id="status-toast"></div>
+
+    <script>
+      /**
+       * 3차원 공간 속 XZ 평면 (#D6E0FA) 및 다중 GLB 모델 부유(높이 0.5) 시각화
+       */
+
+      let scene, camera, renderer, controls;
+      let mainPlaneMesh;
+      // 여러 개의 GLB 개체를 관리하는 배열
+      let floatingEntities = [];
+      let clock = new THREE.Clock();
+
+      // 마우스 클릭(Raycasting) 및 선택 상태 관리 변수
+      const raycaster = new THREE.Raycaster();
+      const pointer = new THREE.Vector2();
+      let selectedEntity = null;
+      let selectedViewDir = null; // 선택된 개체를 가리지 않도록 결정된 카메라 수평 방향
+      let pointerDownPos = { x: 0, y: 0 };
+
+      // 초기 기본 카메라 시점 (기존 거리 대비 1.5배 가까이 설정) 및 복귀 플래그
+      const INITIAL_CAM_POS = new THREE.Vector3(0, 14.32 * 1.2, 26.9 * 1.2);
+      const INITIAL_CAM_TARGET = new THREE.Vector3(0, 0, 0);
+      let isResettingCamera = false;
+
+      // 부유 기준 높이 설정 (평면 y = 0 기준 0.5 위)
+      const FLOAT_BASE_HEIGHT = 0.5;
+
+      // 개체 평균 생성 및 유지 목표 좌표 (0, 0, -8)
+      const TARGET_CLUSTER_CENTER = new THREE.Vector3(0, 0, -6);
+
+      // 캐릭터 바로 아래 바닥 그림자용 공유 리소스
+      let shadowBlobTexture = null;
+      let sharedShadowGeo = null;
+      // GLTFLoader 단일 인스턴스 재사용 (초기화 및 파싱 오버헤드 최소화)
+      let sharedGLTFLoader = null;
+
+      function getSharedGLTFLoader() {
+        if (!sharedGLTFLoader) {
+          sharedGLTFLoader = new THREE.GLTFLoader();
+        }
+        return sharedGLTFLoader;
+      }
+
+      function getShadowBlobTexture() {
+        if (shadowBlobTexture) return shadowBlobTexture;
+        const canvas = document.createElement("canvas");
+        canvas.width = 128;
+        canvas.height = 128;
+        const ctx = canvas.getContext("2d");
+        const grad = ctx.createRadialGradient(64, 64, 4, 64, 64, 60);
+        grad.addColorStop(0, "rgba(65, 62, 115, 0.34)");
+        grad.addColorStop(0.55, "rgba(65, 62, 115, 0.14)");
+        grad.addColorStop(1, "rgba(65, 62, 115, 0.0)");
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 128, 128);
+        shadowBlobTexture = new THREE.CanvasTexture(canvas);
+        return shadowBlobTexture;
+      }
+
+      function getSharedShadowGeo() {
+        if (!sharedShadowGeo) {
+          sharedShadowGeo = new THREE.PlaneGeometry(1, 1);
+        }
+        return sharedShadowGeo;
+      }
+
+      // =========================================================================
+      // [GitHub 같은 폴더 GLB 파일명 설정]
+      // 1) 아래 'filename1.glb' ~ 'filename5.glb' 부분을 실제 올린 파일명으로 수정하세요.
+      // 2) 5개보다 적게 쓰실 경우 안 쓰는 칸은 빈 문자열('')로 두시면 됩니다.
+      // 3) 5개보다 많이 추가하실 경우 아래 줄을 복사해 쉼표(,)로 구분하여 추가하세요.
+      // =========================================================================
+      const GLB_FILE_NAMES = [
+        "1. Ukulele.glb",
+        "2. Sleep_Mask_Pillow.glb",
+        "3. Party_Hat_Card.glb",
+        "Badminton.glb",
+        "Bowling.glb",
+        "Bungeoppang.glb",
+        "Camera_Sprout.glb",
+        "Candle.glb",
+        "Capsule.glb",
+        "Cat_On_Head.glb",
+        "Clover_Soccer_Ball.glb",
+        "Coat.glb",
+        "Cookie_Box.glb",
+        "Cozy_Blanket.glb",
+        "Crochet.glb",
+        "Croissant.glb",
+        "Dimsum_Steamer.glb",
+        "Flower_Frame.glb",
+        "Fluffy_Popcorn.glb",
+        "Halloween_Pumpkin.glb",
+        "Headphone_Bag.glb",
+        "Heart_Sunglasses.glb",
+        "Helmet_Bell.glb",
+        "Key_Lock.glb",
+        "Lemon_Squeezer.glb",
+        "Origami_Crane.glb",
+        "Paint_Palette.glb",
+        "Pancake_Syrup.glb",
+        "Peach_Picnic.glb",
+        "Pencil.glb",
+        "Pepero.glb",
+        "Planet_Telescope.glb",
+        "Plant.glb",
+        "Potato_Tornado.glb",
+        "Pouch_Marble.glb",
+        "Present_Flower.glb",
+        "Puzzle.glb",
+        "Rain_Hat_Plush.glb",
+        "Reading_Beanie.glb",
+        "Scarf.glb",
+        "Seashell_Pearl.glb",
+        "Sleeping_Nightcap.glb",
+        "Sponge_Soap.glb",
+        "Spool_Button.glb",
+        "Spool_Gift.glb",
+        "Stamp_Letter.glb",
+        "Strawberry_Basket.glb",
+        "Swim_Tube.glb",
+        "Tangerine_Mandarin.glb",
+        "Teabag_Hourglass.glb",
+        "Towel.glb",
+        "Travel_suitcase.glb",
+        "Turntable.glb",
+        "Umbrella_Bag.glb",
+        "Umbrella.glb",
+        "Vinyl_Record.glb",
+        "Volumetric_Ginkgo.glb",
+        "Wine.glb",
+        "Winter_Gloves_Patch.glb",
+        "Yakitori.glb",
+      ];
+
+      // =========================================================================
+      // [파일명 -> 말풍선 한글 멘트 매핑 설정]
+      // 파일명에 숫자가 포함된 개체만 머리 위에 아래 멘트가 말풍선으로 표시됩니다.
+      // "파일명.glb": "표시할 한글 멘트" 형식으로 자유롭게 수정·추가하세요.
+      // =========================================================================
+      const ENTITY_SPEECH_BUBBLES = {
+        "1. Ukulele.glb":
+          "기타가 조금씩 늘고\n있다는 걸 느끼면 괜히\n뿌듯하고 기분이 좋아~",
+        "2. Sleep_Mask_Pillow.glb":
+          "포근한 침대에 누워 푹\n쉴 때 제일 편안한 것 같아!",
+        "3. Party_Hat_Card.glb":
+          "친구가 내가 잊고 있던\n순간까지 기억해주면 괜히\n더 고맙고 마음이 따뜻해져!",
+      };
+
+      // 사각형 평면 가로·세로 길이 (기존 700x700의 2배 넓이 = 약 990x990)
+      const PLANE_SIZE = 700 * Math.SQRT2;
+      const PLANE_HALF = PLANE_SIZE * 0.5;
+
+      /**
+       * 3D 씬, 카메라, 조명, 평면 및 컨트롤 초기화
+       */
+      function init() {
+        const container = document.getElementById("canvas-container");
+
+        // 1. 씬(Scene) 생성 및 연보라빛 배경과 원거리 안개 설정 (#CEC7EF)
+        scene = new THREE.Scene();
+        scene.background = new THREE.Color("#CEC7EF");
+        scene.fog = new THREE.FogExp2("#CEC7EF", 0.0012);
+
+        // 2. 원근 카메라(PerspectiveCamera) 설정
+        camera = new THREE.PerspectiveCamera(
+          45,
+          window.innerWidth / window.innerHeight,
+          0.1,
+          3000,
+        );
+        camera.position.copy(INITIAL_CAM_POS);
+
+        // 3. WebGL 렌더러 설정
+        renderer = new THREE.WebGLRenderer({
+          antialias: true,
+          powerPreference: "high-performance",
+        });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.outputEncoding = THREE.sRGBEncoding;
+        renderer.toneMapping = THREE.NoToneMapping;
+        container.appendChild(renderer.domElement);
+
+        // 4. 부드러운 궤도 컨트롤(OrbitControls) 설정
+        controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.target.copy(INITIAL_CAM_TARGET);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.06;
+        controls.maxPolarAngle = Math.PI * 0.495; // 지평선 바로 위까지 자연스럽게 올려다볼 수 있도록 허용
+        controls.minDistance = 2;
+        controls.maxDistance = 600;
+        controls.update();
+
+        // 사용자가 수동으로 카메라를 조작하면 자동 초기화 플래그 해제
+        controls.addEventListener("start", () => {
+          isResettingCamera = false;
+        });
+
+        // 5. 조명 설정 (은은한 반구광 + 부드러운 방향광)
+        const hemiLight = new THREE.HemisphereLight("#ffffff", "#b8c4e0", 0.85);
+        hemiLight.position.set(0, 100, 0);
+        scene.add(hemiLight);
+
+        const dirLight = new THREE.DirectionalLight("#ffffff", 0.75);
+        dirLight.position.set(45, 90, 60);
+        scene.add(dirLight);
+
+        const backLight = new THREE.DirectionalLight("#e2e8f8", 0.35);
+        backLight.position.set(-50, 40, -60);
+        scene.add(backLight);
+
+        // 6. 메인 XZ 평면 생성 (#D6D6FB 본연의 색상이 조명 과노출로 하얗게 뜨지 않도록 MeshBasicMaterial 사용)
+        const planeGeo = new THREE.PlaneGeometry(PLANE_SIZE, PLANE_SIZE);
+        const planeMat = new THREE.MeshBasicMaterial({
+          color: "#D6D6FB",
+          side: THREE.DoubleSide,
+        });
+        mainPlaneMesh = new THREE.Mesh(planeGeo, planeMat);
+        mainPlaneMesh.rotation.x = -Math.PI / 2;
+        mainPlaneMesh.position.y = 0;
+        scene.add(mainPlaneMesh);
+
+        // 7. 이벤트 리스너 등록 (창 크기 변경, 포인터 클릭 선택/해제, 드래그 앤 드롭)
+        window.addEventListener("resize", onWindowResize);
+        setupPointerSelection(renderer.domElement);
+        setupDragAndDrop();
+
+        // 8. 설정된 같은 폴더의 GLB 파일들 자동 로드
+        loadConfiguredGLBFiles();
+      }
+
+      /**
+       * 개체 클릭 선택 및 빈 공간 클릭 시 선택 해제/시점 초기화 이벤트 설정
+       */
+      function setupPointerSelection(domElement) {
+        domElement.addEventListener("pointerdown", (e) => {
+          pointerDownPos.x = e.clientX;
+          pointerDownPos.y = e.clientY;
+        });
+
+        domElement.addEventListener("pointerup", (e) => {
+          // 드래그 회전(12px 이상 이동)이 아닌 순수 클릭일 때만 처리
+          const moveDist = Math.hypot(
+            e.clientX - pointerDownPos.x,
+            e.clientY - pointerDownPos.y,
+          );
+          if (moveDist > 12) return;
+
+          const rect = domElement.getBoundingClientRect();
+          pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+          pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+          raycaster.setFromCamera(pointer, camera);
+
+          // 현재 부유 중인 개체 중 파일명에 숫자가 포함된 선택 가능 개체만 교차 검사 대상으로 설정
+          const selectableEntities = floatingEntities.filter(
+            (ent) => ent.isSelectable,
+          );
+          const entityGroups = selectableEntities.map((ent) => ent.group);
+          const intersects = raycaster.intersectObjects(entityGroups, true);
+
+          if (intersects.length > 0) {
+            // 클릭된 하위 메시의 최상위 entity 그룹 찾기
+            let hitObj = intersects[0].object;
+            let matchedEntity = null;
+            while (hitObj) {
+              matchedEntity = selectableEntities.find(
+                (ent) => ent.group === hitObj,
+              );
+              if (matchedEntity) break;
+              hitObj = hitObj.parent;
+            }
+
+            if (matchedEntity) {
+              // 이미 선택된 개체를 다시 클릭하면 선택 해제 및 기본 시점으로 복귀
+              if (selectedEntity === matchedEntity) {
+                clearSelectionAndResetView();
+                return;
+              }
+
+              selectedEntity = matchedEntity;
+              momentModalOpen = true;
+              parent.postMessage({ type: "my-space:moment", fileName: matchedEntity.fileName.split("/").pop() }, "*");
+              // 시선의 z축 방향은 -z를 유지하도록 카메라가 캐릭터의 +z 쪽 위치로 이동
+              selectedViewDir = new THREE.Vector3(0, 0, 1);
+              isResettingCamera = false;
+              // 선택된 순간 높이 올라갔다가 원위치하는 반응 애니메이션 시작
+              matchedEntity.selectJumpTimer = 0.0001;
+              return;
+            }
+          }
+
+          // 개체가 아닌 빈 공간이나 평면을 클릭한 경우 선택 해제 및 기본 시점으로 복귀
+          clearSelectionAndResetView();
+        });
+      }
+
+      /**
+       * 개체 선택 해제 및 초기 기본 카메라 시점으로 복귀 시작
+       */
+      window.addEventListener("message", (event) => { if (event.source === parent && event.data?.type === "my-space:clear-selection") clearSelectionAndResetView(false); });
+      function clearSelectionAndResetView(resetCamera = true) {
+        selectedEntity = null;
+        selectedViewDir = null;
+        isResettingCamera = resetCamera;
+      }
+
+      /**
+       * 브라우저 화면에 .glb/.gltf 파일을 드래그 앤 드롭하여 즉시 추가하는 기능
+       */
+      function setupDragAndDrop() {
+        const overlay = document.getElementById("drop-overlay");
+        let dragCounter = 0;
+
+        window.addEventListener("dragenter", (e) => {
+          e.preventDefault();
+          dragCounter++;
+          if (overlay) overlay.classList.add("active");
+        });
+
+        window.addEventListener("dragover", (e) => {
+          e.preventDefault();
+        });
+
+        window.addEventListener("dragleave", (e) => {
+          e.preventDefault();
+          dragCounter = Math.max(0, dragCounter - 1);
+          if (dragCounter === 0 && overlay) {
+            overlay.classList.remove("active");
+          }
+        });
+
+        window.addEventListener("drop", (e) => {
+          e.preventDefault();
+          dragCounter = 0;
+          if (overlay) overlay.classList.remove("active");
+
+          const files = Array.from(e.dataTransfer.files || []);
+          const glbFiles = files.filter((f) => /\.(glb|gltf)$/i.test(f.name));
+
+          if (glbFiles.length === 0) {
+            showStatusMessage(
+              "⚠️ <b>.glb</b> 또는 <b>.gltf</b> 파일만 불러올 수 있습니다.",
+              3000,
+            );
+            return;
+          }
+
+          glbFiles.forEach((file) => {
+            const blobUrl = URL.createObjectURL(file);
+            loadGLBFromUrl(blobUrl, true, null, null, file.name);
+          });
+        });
+      }
+
+      /**
+       * 기존 개체들과 겹치지 않으면서 군집 제한 반경 내에 스폰 위치 탐색
+       */
+      function findNonOverlappingSpawn(newRadius) {
+        const centerX = TARGET_CLUSTER_CENTER.x;
+        const centerZ = TARGET_CLUSTER_CENTER.z;
+
+        if (floatingEntities.length === 0) {
+          return new THREE.Vector3(centerX, FLOAT_BASE_HEIGHT, centerZ);
+        }
+
+        let sumOffsetX = 0;
+        let sumOffsetZ = 0;
+        let sumSize = newRadius * 2;
+        for (let i = 0; i < floatingEntities.length; i++) {
+          sumOffsetX += floatingEntities[i].group.position.x - centerX;
+          sumOffsetZ += floatingEntities[i].group.position.z - centerZ;
+          sumSize += floatingEntities[i].radius * 2;
+        }
+        const avgEntitySize = sumSize / (floatingEntities.length + 1);
+        const maxClusterRadius = Math.max(newRadius * 3, avgEntitySize * 5.0);
+
+        const counterAngle =
+          Math.hypot(sumOffsetX, sumOffsetZ) > 0.01
+            ? Math.atan2(-sumOffsetZ, -sumOffsetX)
+            : Math.random() * Math.PI * 2;
+
+        for (let attempt = 0; attempt < 50; attempt++) {
+          const spread =
+            attempt < 20
+              ? (Math.random() - 0.5) * Math.PI * 0.8
+              : Math.random() * Math.PI * 2;
+          const angle = attempt < 20 ? counterAngle + spread : spread;
+          const dist = newRadius * 1.5 + Math.random() * maxClusterRadius;
+          const candidateX = THREE.MathUtils.clamp(
+            centerX + Math.cos(angle) * dist,
+            -PLANE_HALF + 20,
+            PLANE_HALF - 20,
+          );
+          const candidateZ = THREE.MathUtils.clamp(
+            centerZ + Math.sin(angle) * dist,
+            -PLANE_HALF + 20,
+            PLANE_HALF - 20,
+          );
+
+          let overlaps = false;
+          for (let i = 0; i < floatingEntities.length; i++) {
+            const other = floatingEntities[i];
+            const d = Math.hypot(
+              candidateX - other.group.position.x,
+              candidateZ - other.group.position.z,
+            );
+            if (d < newRadius + other.radius + 1.0) {
+              overlaps = true;
+              break;
+            }
+          }
+
+          if (!overlaps) {
+            return new THREE.Vector3(candidateX, FLOAT_BASE_HEIGHT, candidateZ);
+          }
+        }
+
+        const fallbackAngle = Math.random() * Math.PI * 2;
+        return new THREE.Vector3(
+          centerX + Math.cos(fallbackAngle) * (newRadius * 3),
+          FLOAT_BASE_HEIGHT,
+          centerZ + Math.sin(fallbackAngle) * (newRadius * 3),
+        );
+      }
+
+      /**
+       * 매 프레임 실행되는 물리·부유·군집 제한 및 카메라 시점 애니메이션 루프
+       */
+      let lastPaint = -Infinity;
+      let sceneVisible = false;
+      let momentModalOpen = false;
+      window.addEventListener("message", (event) => {
+        if (event.source !== parent || event.data?.type !== "my-space:modal-visibility") return;
+        momentModalOpen = event.data.open === true;
+        if (momentModalOpen) isResettingCamera = false;
+      });
+      let frameRequest = 0;
+
+      window.addEventListener("message", (event) => {
+        if (event.source !== parent || event.data?.type !== "my-space:visibility") return;
+        sceneVisible = event.data.visible === true;
+        if (sceneVisible && renderer && !frameRequest) frameRequest = requestAnimationFrame(animate);
+        if (!sceneVisible && frameRequest) {
+          cancelAnimationFrame(frameRequest);
+          frameRequest = 0;
+        }
+      });
+
+      function animate() {
+        frameRequest = 0;
+        if (!sceneVisible) return;
+        frameRequest = requestAnimationFrame(animate);
+        lastPaint = performance.now();
+        advanceScene(true);
+      }
+
+      function advanceScene(paint) {
+
+        const delta = Math.min(clock.getDelta(), 0.1);
+        const elapsed = clock.getElapsedTime();
+        const safeBound = PLANE_HALF - 15;
+
+        // 1. 개체들의 무게중심 및 평균 크기(지름) 계산
+        let centerX = 0;
+        let centerZ = 0;
+        let totalDiameter = 0;
+        const count = floatingEntities.length;
+
+        if (count > 0) {
+          for (let i = 0; i < count; i++) {
+            centerX += floatingEntities[i].group.position.x;
+            centerZ += floatingEntities[i].group.position.z;
+            totalDiameter += floatingEntities[i].radius * 2;
+          }
+          centerX /= count;
+          centerZ /= count;
+        }
+        const avgEntitySize = count > 0 ? totalDiameter / count : 2.0;
+        const maxAllowedAvgDist = avgEntitySize * 12.0;
+
+        // 2. 각 개체의 독립적인 방향·속도 전환 및 상하 부유 움직임 업데이트
+        for (let i = 0; i < count; i++) {
+          const ent = floatingEntities[i];
+
+          if (ent === selectedEntity && !momentModalOpen) {
+            // 선택된 개체는 상하 부유 외의 모든 움직임을 멈추고 -15도 각도를 유지
+            ent.currentSpeed = 0;
+            ent.targetSpeed = 0;
+            ent.targetYaw = -THREE.MathUtils.degToRad(15);
+
+            let angleDiff = ent.targetYaw - ent.currentYaw;
+            while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+            while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+            ent.currentYaw += angleDiff * Math.min(1, delta * 5.0);
+            ent.group.rotation.y = ent.currentYaw;
+          } else {
+            // 3~5초마다 목표 이동 방향 및 속도 재설정
+            ent.changeTimer += delta;
+            if (ent.changeTimer >= ent.nextChangeInterval) {
+              ent.changeTimer = 0;
+              ent.nextChangeInterval = 3.0 + Math.random() * 2.0;
+              ent.targetYaw = Math.random() * Math.PI * 2;
+              ent.targetSpeed = Math.random() * 2.0;
+            }
+
+            // 평면 외곽 경계에 가까워지면 목표 중심 방향으로 선회
+            if (
+              Math.abs(ent.group.position.x) > safeBound ||
+              Math.abs(ent.group.position.z) > safeBound
+            ) {
+              ent.targetYaw = Math.atan2(
+                TARGET_CLUSTER_CENTER.x - ent.group.position.x,
+                TARGET_CLUSTER_CENTER.z - ent.group.position.z,
+              );
+            }
+
+            // 무리 중심에서 너무 멀어지면 안쪽으로 선회
+            const distFromCluster = Math.hypot(
+              ent.group.position.x - centerX,
+              ent.group.position.z - centerZ,
+            );
+            if (count > 1 && distFromCluster > maxAllowedAvgDist * 0.75) {
+              ent.targetYaw = Math.atan2(
+                centerX - ent.group.position.x,
+                centerZ - ent.group.position.z,
+              );
+            }
+
+            // 실제 카메라 시점 -> 선택된 개체 중심 사이의 시야 구간에 다른 개체가 들어오면 비켜나도록 유도
+            if (selectedEntity && controls && !momentModalOpen) {
+              const camX = camera.position.x;
+              const camZ = camera.position.z;
+              const focusX = selectedEntity.group.position.x;
+              const focusZ = selectedEntity.group.position.z;
+              const segX = focusX - camX;
+              const segZ = focusZ - camZ;
+              const segLenSq = segX * segX + segZ * segZ;
+
+              if (segLenSq > 0.0001) {
+                const relX = ent.group.position.x - camX;
+                const relZ = ent.group.position.z - camZ;
+                const t = (relX * segX + relZ * segZ) / segLenSq;
+
+                if (t > 0.05 && t < 0.98) {
+                  const clampedT = THREE.MathUtils.clamp(t, 0, 1);
+                  const closestX = camX + segX * clampedT;
+                  const closestZ = camZ + segZ * clampedT;
+                  const distToSight = Math.hypot(
+                    ent.group.position.x - closestX,
+                    ent.group.position.z - closestZ,
+                  );
+                  const safeMargin =
+                    ent.radius + selectedEntity.radius * 0.85 + 1.8;
+
+                  if (distToSight < safeMargin) {
+                    let awayX = ent.group.position.x - closestX;
+                    let awayZ = ent.group.position.z - closestZ;
+                    const awayLen = Math.hypot(awayX, awayZ);
+
+                    if (awayLen > 0.001) {
+                      awayX /= awayLen;
+                      awayZ /= awayLen;
+                    } else {
+                      const segLen = Math.sqrt(segLenSq);
+                      awayX = -segZ / segLen;
+                      awayZ = segX / segLen;
+                    }
+
+                    ent.targetYaw = Math.atan2(awayX, awayZ);
+                    ent.targetSpeed = Math.max(ent.targetSpeed, 1.8);
+                    ent.changeTimer = 0;
+
+                    const pushStrength =
+                      ((safeMargin - distToSight) / safeMargin) * 3.2 * delta;
+                    ent.group.position.x += awayX * pushStrength;
+                    ent.group.position.z += awayZ * pushStrength;
+                  }
+                }
+              }
+            }
+
+            // 각도 최단 경로 부드러운 회전 보간
+            let angleDiff = ent.targetYaw - ent.currentYaw;
+            while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+            while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+            ent.currentYaw += angleDiff * Math.min(1, delta * 1.8);
+            ent.group.rotation.y = ent.currentYaw;
+
+            // 속도 부드러운 보간 및 전진 이동
+            ent.currentSpeed = THREE.MathUtils.lerp(
+              ent.currentSpeed,
+              ent.targetSpeed,
+              Math.min(1, delta * 1.5),
+            );
+            ent.group.position.x +=
+              Math.sin(ent.currentYaw) * ent.currentSpeed * delta;
+            ent.group.position.z +=
+              Math.cos(ent.currentYaw) * ent.currentSpeed * delta;
+          }
+
+          // 높이 0.5 기준 미세한 상하 부유 애니메이션
+          let selectJumpOffset = 0;
+          if (ent.selectJumpTimer > 0) {
+            const jumpDuration = 1.15;
+            ent.selectJumpTimer += delta;
+            if (ent.selectJumpTimer < jumpDuration) {
+              const progress = ent.selectJumpTimer / jumpDuration;
+              selectJumpOffset =
+                Math.sin(Math.PI * Math.pow(progress, 0.72)) * 1.8;
+            } else {
+              ent.selectJumpTimer = 0;
+            }
+          }
+          ent.group.position.y =
+            FLOAT_BASE_HEIGHT +
+            Math.sin(elapsed * 1.6 + ent.bobPhase) * 0.14 +
+            selectJumpOffset;
+
+          // 캐릭터 바로 아래 바닥 그림자 위치 및 부유 높이에 따른 미세 크기·투명도 동기화
+          if (ent.shadowMesh) {
+            ent.shadowMesh.position.x = ent.group.position.x;
+            ent.shadowMesh.position.z = ent.group.position.z;
+            const heightRatio =
+              FLOAT_BASE_HEIGHT / Math.max(0.25, ent.group.position.y);
+            const scale =
+              ent.shadowBaseScale *
+              THREE.MathUtils.lerp(0.85, 1.08, heightRatio);
+            ent.shadowMesh.scale.set(scale, scale, 1);
+            ent.shadowMesh.material.opacity = THREE.MathUtils.clamp(
+              0.85 * heightRatio,
+              0.45,
+              0.95,
+            );
+          }
+        }
+
+        // 3. 개체 간 평균 거리가 개체 크기의 12배를 넘지 않도록 군집 응집 보정
+        if (count > 1) {
+          let pairDistSum = 0;
+          let pairCount = 0;
+          for (let i = 0; i < count; i++) {
+            for (let j = i + 1; j < count; j++) {
+              pairDistSum += Math.hypot(
+                floatingEntities[i].group.position.x -
+                  floatingEntities[j].group.position.x,
+                floatingEntities[i].group.position.z -
+                  floatingEntities[j].group.position.z,
+              );
+              pairCount++;
+            }
+          }
+          const currentAvgDist = pairDistSum / pairCount;
+          if (currentAvgDist > maxAllowedAvgDist) {
+            const pullRatio =
+              (currentAvgDist - maxAllowedAvgDist) / currentAvgDist;
+            for (let i = 0; i < count; i++) {
+              if (floatingEntities[i] === selectedEntity) continue;
+              const pos = floatingEntities[i].group.position;
+              pos.x -= (pos.x - centerX) * pullRatio;
+              pos.z -= (pos.z - centerZ) * pullRatio;
+            }
+          }
+        }
+
+        // 3-2. 전체 개체들의 평균 위치(무게중심) 유지 보정
+        if (count > 0) {
+          let sumX = 0;
+          let sumZ = 0;
+          let movableCount = 0;
+          for (let i = 0; i < count; i++) {
+            sumX += floatingEntities[i].group.position.x;
+            sumZ += floatingEntities[i].group.position.z;
+            if (floatingEntities[i] !== selectedEntity) {
+              movableCount++;
+            }
+          }
+          const avgX = sumX / count;
+          const avgZ = sumZ / count;
+          const offsetX = avgX - TARGET_CLUSTER_CENTER.x;
+          const offsetZ = avgZ - TARGET_CLUSTER_CENTER.z;
+          const targetCenterDist = Math.hypot(offsetX, offsetZ);
+
+          if (targetCenterDist > 0.05 && movableCount > 0) {
+            const recenterStrength =
+              Math.min(1, delta * 1.8) * (count / movableCount);
+            for (let i = 0; i < count; i++) {
+              const ent = floatingEntities[i];
+              if (ent === selectedEntity) continue;
+              ent.group.position.x -= offsetX * recenterStrength;
+              ent.group.position.z -= offsetZ * recenterStrength;
+
+              if (targetCenterDist > avgEntitySize * 1.2) {
+                const toTargetCenterYaw = Math.atan2(
+                  TARGET_CLUSTER_CENTER.x - ent.group.position.x,
+                  TARGET_CLUSTER_CENTER.z - ent.group.position.z,
+                );
+                let yawDiff = toTargetCenterYaw - ent.targetYaw;
+                while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
+                while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
+                ent.targetYaw += yawDiff * Math.min(1, delta * 1.2);
+              }
+            }
+          }
+        }
+
+        // 4. 개체 간 물리적 겹침(충돌) 방지
+        for (let i = 0; i < count; i++) {
+          for (let j = i + 1; j < count; j++) {
+            const a = floatingEntities[i];
+            const b = floatingEntities[j];
+            const dx = b.group.position.x - a.group.position.x;
+            const dz = b.group.position.z - a.group.position.z;
+            const dist = Math.hypot(dx, dz);
+            const minDist = a.radius + b.radius + 0.6;
+
+            if (dist < minDist) {
+              const overlap = minDist - dist;
+              const nx = dist > 0.0001 ? dx / dist : Math.cos(i);
+              const nz = dist > 0.0001 ? dz / dist : Math.sin(i);
+              if (a === selectedEntity) {
+                b.group.position.x += nx * overlap;
+                b.group.position.z += nz * overlap;
+              } else if (b === selectedEntity) {
+                a.group.position.x -= nx * overlap;
+                a.group.position.z -= nz * overlap;
+              } else {
+                a.group.position.x -= nx * (overlap * 0.5);
+                a.group.position.z -= nz * (overlap * 0.5);
+                b.group.position.x += nx * (overlap * 0.5);
+                b.group.position.z += nz * (overlap * 0.5);
+              }
+            }
+          }
+        }
+
+        // 5. 선택된 개체 시점 추적 또는 초기 기본 시점 복귀 애니메이션
+        if (selectedEntity && controls) {
+          const targetPos = selectedEntity.group.position;
+          const baseDist = Math.max(
+            7.0,
+            selectedEntity.radius * 4.5,
+            selectedEntity.height * 2.8,
+          );
+          const desiredDist = baseDist / 0.8 / 1.2;
+
+          if (!selectedViewDir) {
+            selectedViewDir = new THREE.Vector3(0, 0, 1);
+          }
+
+          const baseY = FLOAT_BASE_HEIGHT;
+          const objectCenter = new THREE.Vector3(
+            targetPos.x,
+            baseY + selectedEntity.height * 0.45,
+            targetPos.z,
+          );
+          const ndcX = 0.7;
+          const halfWidthAtTarget =
+            desiredDist *
+            Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) *
+            camera.aspect;
+          const horizontalShift = halfWidthAtTarget * ndcX;
+
+          const desiredCamPos = new THREE.Vector3(
+            targetPos.x + selectedViewDir.x * desiredDist - horizontalShift,
+            baseY + Math.max(1.2, selectedEntity.height * 0.55),
+            targetPos.z + selectedViewDir.z * desiredDist,
+          );
+          const desiredTarget = new THREE.Vector3(
+            objectCenter.x - horizontalShift,
+            objectCenter.y,
+            objectCenter.z,
+          );
+
+          smoothTransitionCamera(
+            desiredCamPos,
+            desiredTarget,
+            Math.min(1, delta * 2.0),
+            delta * 30.0,
+          );
+        } else if (isResettingCamera && controls) {
+          smoothTransitionCamera(
+            INITIAL_CAM_POS,
+            INITIAL_CAM_TARGET,
+            Math.min(1, delta * 2.0),
+            delta * 30.0,
+          );
+
+          if (
+            camera.position.distanceTo(INITIAL_CAM_POS) < 0.15 &&
+            controls.target.distanceTo(INITIAL_CAM_TARGET) < 0.15
+          ) {
+            camera.position.copy(INITIAL_CAM_POS);
+            controls.target.copy(INITIAL_CAM_TARGET);
+            isResettingCamera = false;
+          }
+        }
+
+        controls.update();
+
+        if (camera.position.y < 0.6) {
+          camera.position.y = 0.6;
+        }
+
+        if (momentModalOpen) {
+          for (const entity of floatingEntities) {
+            const position = entity.group.position;
+            const dx = position.x - camera.position.x;
+            const dz = position.z - camera.position.z;
+            const distance = Math.hypot(dx, dz);
+            const clearance = Math.max(13, entity.radius * 5);
+            if (distance >= clearance) continue;
+            const push = (clearance - distance) * Math.min(1, delta * 12);
+            position.x += distance > .001 ? dx / distance * push : 0;
+            position.z += distance > .001 ? dz / distance * push : -push;
+          }
+        }
+
+        if (paint) renderer.render(scene, camera);
+
+        // 6. 말풍선 위치 투영 및 주기 업데이트
+        updateSpeechBubbles(delta);
+      }
+
+      function smoothTransitionCamera(
+        desiredCamPos,
+        desiredTarget,
+        posLerp,
+        maxPosStep,
+      ) {
+        const posDelta = desiredCamPos.clone().sub(camera.position);
+        const totalDist = posDelta.length();
+
+        if (totalDist > 0.0001) {
+          let effectiveLerp = posLerp;
+          const stepLen = totalDist * posLerp;
+          if (stepLen > maxPosStep) {
+            effectiveLerp = maxPosStep / totalDist;
+          }
+
+          camera.position.addScaledVector(posDelta, effectiveLerp);
+          controls.target.lerp(desiredTarget, effectiveLerp);
+        } else {
+          controls.target.lerp(desiredTarget, posLerp);
+        }
+      }
+
+      const _headWorldPos = new THREE.Vector3();
+      const _headProjected = new THREE.Vector3();
+
+      function updateSpeechBubbles(delta) {
+        const count = floatingEntities.length;
+        if (count === 0) return;
+
+        const widthHalf = window.innerWidth * 0.5;
+        const heightHalf = window.innerHeight * 0.5;
+
+        for (let i = 0; i < count; i++) {
+          const ent = floatingEntities[i];
+          const el = ent.speechBubbleEl;
+          if (!el) continue;
+
+          if (selectedEntity !== null) {
+            if (ent.speechVisible) {
+              el.classList.remove("visible");
+              ent.speechVisible = false;
+            }
+            continue;
+          }
+
+          ent.speechTimer = (ent.speechTimer + delta) % 7.0;
+          const shouldShow = ent.speechTimer < 5.0;
+
+          if (!shouldShow) {
+            if (ent.speechVisible) {
+              el.classList.remove("visible");
+              ent.speechVisible = false;
+            }
+            continue;
+          }
+
+          _headWorldPos.set(
+            ent.group.position.x,
+            ent.group.position.y + ent.height + 0.35,
+            ent.group.position.z,
+          );
+          _headProjected.copy(_headWorldPos).project(camera);
+
+          if (_headProjected.z > 1) {
+            if (ent.speechVisible) {
+              el.classList.remove("visible");
+              ent.speechVisible = false;
+            }
+            continue;
+          }
+
+          const screenX = Math.round(_headProjected.x * widthHalf + widthHalf);
+          const screenY = Math.round(
+            -(_headProjected.y * heightHalf) + heightHalf,
+          );
+
+          el.style.transform = `translate3d(${screenX}px, ${screenY}px, 0) translate(-50%, -100%)`;
+          if (!ent.speechVisible) {
+            el.classList.add("visible");
+            ent.speechVisible = true;
+          }
+        }
+      }
+
+      /**
+       * 상단 GLB_FILE_NAMES 배열에 입력된 같은 폴더의 .glb 파일들을 자동으로 로드
+       */
+      const FEATURED_GLB_FILES = new Set([
+        "1. Ukulele.glb",
+        "2. Sleep_Mask_Pillow.glb",
+        "3. Party_Hat_Card.glb",
+      ]);
+
+      async function loadConfiguredGLBFiles() {
+        const names = GLB_FILE_NAMES.map((name) => name.trim().replace(/^\.?\//, "").normalize("NFC"))
+          .filter(Boolean);
+        const featured = names.filter((name) => FEATURED_GLB_FILES.has(name));
+        const background = names.filter((name) => !FEATURED_GLB_FILES.has(name));
+        const failed = [];
+
+        const load = (name) => new Promise((resolve) => {
+          const url = new URL(name.split("/").map(encodeURIComponent).join("/"), document.baseURI);
+          loadGLBFromUrl(url.href, false, resolve, () => {
+            failed.push(name);
+            resolve();
+          }, name);
+        });
+
+        await Promise.all(featured.map(load));
+        parent.postMessage({
+          type: "my-space:featured-ready",
+          loaded: featured.length - failed.length,
+          total: featured.length,
+        }, "*");
+        let nextIndex = 0;
+        async function loadBackground() {
+          while (nextIndex < background.length) {
+            const name = background[nextIndex++];
+            await new Promise((resolve) => setTimeout(resolve, 120));
+            await load(name);
+          }
+        }
+        await Promise.all([loadBackground(), loadBackground()]);
+        if (failed.length) {
+          showStatusMessage("일부 3D 모델을 불러오지 못했어요.<br><b>" + failed.join(", ") + "</b>");
+        }
+      }
+
+      function setupLoadedGLTFScene(gltf, fileName = "") {
+        const model = gltf.scene;
+        const group = new THREE.Group();
+        group.add(model);
+
+        const box = new THREE.Box3().setFromObject(model);
+        const center = box.getCenter(new THREE.Vector3());
+        const size = box.getSize(new THREE.Vector3());
+        const maxDim = Math.max(size.x, size.y, size.z);
+
+        if (maxDim > 0 && (maxDim < 0.2 || maxDim > 40)) {
+          const targetSize = maxDim < 0.2 ? 2.5 : 8.0;
+          const autoScale = targetSize / maxDim;
+          model.scale.multiplyScalar(autoScale);
+          box.setFromObject(model);
+          box.getCenter(center);
+          box.getSize(size);
+        }
+
+        model.position.x -= center.x;
+        model.position.z -= center.z;
+        model.position.y -= box.min.y;
+
+        const radius = Math.max(0.5, Math.hypot(size.x, size.z) * 0.5);
+        const spawnPos = findNonOverlappingSpawn(radius);
+
+        group.position.set(spawnPos.x, FLOAT_BASE_HEIGHT, spawnPos.z);
+        scene.add(group);
+
+        // 공유 지오메트리 및 개별 opacity 제어를 위한 머티리얼 생성
+        const shadowBaseScale = Math.max(1.4, radius * 2.2);
+        const shadowMat = new THREE.MeshBasicMaterial({
+          map: getShadowBlobTexture(),
+          transparent: true,
+          depthWrite: false,
+          opacity: 0.85,
+        });
+        const shadowMesh = new THREE.Mesh(getSharedShadowGeo(), shadowMat);
+        shadowMesh.rotation.x = -Math.PI / 2;
+        shadowMesh.position.set(spawnPos.x, 0.02, spawnPos.z);
+        shadowMesh.scale.set(shadowBaseScale, shadowBaseScale, 1);
+        scene.add(shadowMesh);
+
+        const initialYaw = Math.random() * Math.PI * 2;
+        group.rotation.y = initialYaw;
+
+        const initialSpeed = Math.random() * 2.0;
+        const normalizedFileName = String(fileName || "");
+        const isSelectable = FEATURED_GLB_FILES.has(normalizedFileName.split("/").pop());
+
+        let speechBubbleEl = null;
+        if (isSelectable) {
+          const baseName = normalizedFileName.split("/").pop();
+          const speechText =
+            ENTITY_SPEECH_BUBBLES[normalizedFileName] ||
+            ENTITY_SPEECH_BUBBLES[baseName] ||
+            baseName.replace(/\.[^.]+$/, "");
+
+          const bubbleLayer = document.getElementById("speech-bubble-layer");
+          if (bubbleLayer && speechText) {
+            speechBubbleEl = document.createElement("div");
+            speechBubbleEl.className = "entity-speech-bubble";
+            speechBubbleEl.textContent = speechText;
+            bubbleLayer.appendChild(speechBubbleEl);
+          }
+        }
+
+        const entity = {
+          fileName: normalizedFileName,
+          isSelectable: isSelectable,
+          speechBubbleEl: speechBubbleEl,
+          speechVisible: false,
+          speechTimer:
+            (floatingEntities.length * 2.3 + Math.random() * 1.5) % 7.0,
+          group: group,
+          shadowMesh: shadowMesh,
+          shadowBaseScale: shadowBaseScale,
+          radius: radius,
+          height: size.y,
+          currentYaw: initialYaw,
+          targetYaw: initialYaw,
+          currentSpeed: initialSpeed,
+          targetSpeed: initialSpeed,
+          changeTimer: 0,
+          nextChangeInterval: 3.0 + Math.random() * 2.0,
+          bobPhase: Math.random() * Math.PI * 2,
+          selectJumpTimer: 0,
+        };
+        floatingEntities.push(entity);
+      }
+
+      function loadGLBFromUrl(
+        url,
+        isBlobUrl = false,
+        onSuccess = null,
+        onError = null,
+        fileName = "",
+      ) {
+        const loader = getSharedGLTFLoader();
+
+        try {
+          loader.load(
+            url,
+            (gltf) => {
+              setupLoadedGLTFScene(gltf, fileName);
+
+              if (isBlobUrl) URL.revokeObjectURL(url);
+              if (onSuccess) onSuccess();
+            },
+            undefined,
+            (err) => {
+              console.warn("GLB 모델 로드 실패:", url, err);
+              if (isBlobUrl) URL.revokeObjectURL(url);
+              if (onError) onError(err);
+            },
+          );
+        } catch (syncErr) {
+          console.warn("잘못된 GLB 경로 요청 차단:", url, syncErr);
+          if (isBlobUrl) URL.revokeObjectURL(url);
+          if (onError) onError(syncErr);
+        }
+      }
+
+      function onWindowResize() {
+        if (!camera || !renderer) return;
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      }
+
+      function showStatusMessage(htmlMessage, autoHideMs = 0) {
+        const toast = document.getElementById("status-toast");
+        if (!toast) return;
+        toast.innerHTML = htmlMessage;
+        toast.style.display = "block";
+
+        if (autoHideMs > 0) {
+          clearTimeout(toast._hideTimer);
+          toast._hideTimer = setTimeout(() => {
+            toast.style.display = "none";
+          }, autoHideMs);
+        }
+      }
+
+      // DOM 준비 즉시 초기화 및 애니메이션 루프 시작
+      function startSceneOnce() {
+        if (startSceneOnce._started) return;
+        startSceneOnce._started = true;
+        try {
+          init();
+          animate();
+          // Covered iframes can stop receiving animation frames. Keep their scene state advancing.
+          setInterval(() => {
+            if (!sceneVisible || performance.now() - lastPaint > 80) advanceScene(sceneVisible);
+          }, 50);
+        } catch (error) {
+          console.error("3D Scene Initialization Error:", error);
+        }
+      }
+
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", startSceneOnce, {
+          once: true,
+        });
+      } else {
+        startSceneOnce();
+      }
+      window.addEventListener("load", startSceneOnce, { once: true });
+    </script>
+  </body>
+</html>
