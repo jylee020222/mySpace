@@ -46,7 +46,7 @@
     navStage.style.transform = `translateX(-50%) scale(${scale})`;
   }
 
-  function wireNavigation(container, inModal) {
+  function wireNavigation(container) {
     const routes = [
       ["홈", "1600:2080", 301, 46],
       ["오늘의 순간", "1600:2015", 768, 149],
@@ -66,19 +66,17 @@
           history.pushState(null, "", `index.html#${id}`);
           syncLocation();
         }
-        if (inModal) closeMoment(true);
       });
       container.append(link);
     }
   }
-  wireNavigation(navStage, false);
+  wireNavigation(navStage);
   fitNav();
 
   const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
   let popupMotion;
   let closing = false;
   let closeTimer;
-  const openMomentOnSelection = false;
   const momentByFile = new Map([
     ["1. Ukulele.glb", ["1579:1616", "1579:1718", "1579:1741", "1579:1721"]],
     ["2. Sleep_Mask_Pillow.glb", ["1579:1972", "1579:2074", "1579:2097", "2003:1507"]],
@@ -97,17 +95,24 @@
       if (!loading.hidden) loading.textContent = "일부 캐릭터를 불러오지 못했어요.";
       return;
     }
-    if (!openMomentOnSelection || event.data?.type !== "my-space:moment" || space.inert) return;
+    if (event.data?.type !== "my-space:moment" || space.inert) return;
 
     const moment = momentByFile.get(event.data.fileName);
     if (!moment || dialog.open) return;
 
     const [id, backgroundId, closeId, portraitId] = moment;
-    stage.innerHTML = mySpaceMomentFrames[id];
-    stage.firstElementChild.firstElementChild.remove();
-    stage.querySelector(`[data-node-id="${backgroundId}"]`).remove();
-    stage.querySelector(`[data-node-id="${portraitId}"]`).remove();
-    const closeArtwork = stage.querySelector(`[data-node-id="${closeId}"]`);
+    const template = document.createElement("template");
+    template.innerHTML = mySpaceMomentFrames[id];
+    const content = template.content.firstElementChild;
+    for (const selector of [
+      ":scope > [aria-hidden='true']",
+      `[data-node-id="${backgroundId}"]`,
+      `[data-node-id="${portraitId}"]`,
+      ":scope > .updated-layer-72"
+    ]) {
+      content.querySelector(selector)?.remove();
+    }
+    const closeArtwork = content.querySelector(`[data-node-id="${closeId}"]`);
     const close = document.createElement("button");
     close.type = "button";
     close.id = "my-space-moment-close";
@@ -118,8 +123,7 @@
     closeArtwork.replaceWith(close);
     close.addEventListener("click", () => closeMoment());
     viewer.contentWindow.postMessage({ type: "my-space:modal-visibility", open: true }, "*");
-    styleNavigation(stage);
-    wireNavigation(stage.firstElementChild, true);
+    stage.replaceChildren(content);
     dialog.dataset.motion = "open";
     dialog.showModal();
     fitMoment();
