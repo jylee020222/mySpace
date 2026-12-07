@@ -2457,3 +2457,5 @@ button { color:inherit; border:0; padding:0; background:none; }
 /* Match the main navigation stroke and show the current section in My Space. */
 [data-stroke-source="2121:3418"] { border-width: 1px; }
 [data-stroke-source="1600:2021"] { border-width: 2px; }
+
+[data-name^="나의 공간 - 순간"] > .updated-layer-12 { border-width: 3px; }

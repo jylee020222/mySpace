@@ -2630,3 +2630,71 @@ button { color:inherit; border:0; padding:0; background:none; }
 .updated-layer-942 { position:absolute; inset:78.15% 69.1% 13.58% 11.82%; }
 
 [data-node-id="2122:3929"] { aspect-ratio: 1672 / 941; }
+
+/* Keep the query and its result summary aligned as one sentence. */
+.figma-calendar-copy[data-node-id="1591:126"] {
+  white-space: nowrap;
+}
+[data-node-id="1591:126"] > span {
+  display: inline;
+}
+
+@property --calendar-pie-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 380deg;
+}
+.calendar-pie-sweep {
+  mask-image: conic-gradient(from 301deg at 47.05% 49.93%, #000 0deg, #000 max(0deg, calc(var(--calendar-pie-angle) - 20deg)),
+    transparent min(360deg, var(--calendar-pie-angle)));
+}
+
+.calendar-month-chevron {
+  position: absolute;
+  width: .47em;
+  height: .47em;
+  border: solid #273675;
+  border-width: 0 .11em .11em 0;
+  translate: -50% -50%;
+  rotate: -45deg;
+  pointer-events: none;
+}
+.calendar-month-chevron[data-direction="previous"] { rotate: 135deg; }
+
+[data-period-visual].calendar-search-week { background-color: #fff; }
+[data-period-visual].calendar-search-week > p { color: #161616; }
+.calendar-search-icon-slot {
+  height: 20px;
+  align-items: center;
+  justify-content: center;
+}
+.calendar-search-magnifier {
+  position: relative;
+  width: 18px;
+  height: 18px;
+  color: #273675;
+}
+.calendar-search-magnifier::before,
+.calendar-search-magnifier::after {
+  content: "";
+  position: absolute;
+}
+.calendar-search-magnifier::before {
+  right: 0;
+  top: 0;
+  width: 12px;
+  height: 12px;
+  border: 1.65px solid currentColor;
+  border-radius: 50%;
+}
+.calendar-search-magnifier::after {
+  left: 0;
+  bottom: 0;
+  width: 7px;
+  height: 1.65px;
+  border-radius: 2px;
+  background: currentColor;
+  rotate: -45deg;
+  transform-origin: left center;
+}
+

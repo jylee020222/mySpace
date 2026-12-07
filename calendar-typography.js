@@ -18,3 +18,31 @@ function restoreCalendarTypography(scene, id) {
     scene.append(label);
   }
 }
+
+function alignCalendarMonthArrows(scene) {
+  const title = [...scene.querySelectorAll("p")]
+    .find((label) => /^\d{4}년 \d{1,2}월$/.test(label.textContent.trim()));
+  const arrows = [...scene.querySelectorAll(".system-symbol")]
+    .filter((symbol) => symbol.textContent.trim() === "›");
+  if (!title || arrows.length !== 2) return;
+
+  const origin = scene.getBoundingClientRect();
+  const scale = origin.width / 1920;
+  const titleBounds = title.getBoundingClientRect();
+  const previousBounds = arrows[1].getBoundingClientRect();
+  const middleX = titleBounds.left + titleBounds.width / 2;
+  const previousX = previousBounds.left + previousBounds.width / 2;
+  const top = (titleBounds.top + titleBounds.height / 2 - origin.top) / scale;
+  const fontSize = getComputedStyle(title).fontSize;
+  arrows.forEach((arrow, index) => {
+    const previous = index === 1;
+    const centerX = previous ? previousX : 2 * middleX - previousX;
+    arrow.textContent = "";
+    arrow.className = "calendar-month-chevron";
+    arrow.dataset.direction = previous ? "previous" : "next";
+    Object.assign(arrow.style, {
+      left: `${(centerX - origin.left) / scale}px`, top: `${top}px`, fontSize
+    });
+    scene.append(arrow);
+  });
+}

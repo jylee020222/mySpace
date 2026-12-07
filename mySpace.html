@@ -449,8 +449,6 @@
               // 시선의 z축 방향은 -z를 유지하도록 카메라가 캐릭터의 +z 쪽 위치로 이동
               selectedViewDir = new THREE.Vector3(0, 0, 1);
               isResettingCamera = false;
-              // 선택된 순간 높이 올라갔다가 원위치하는 반응 애니메이션 시작
-              matchedEntity.selectJumpTimer = 0.0001;
               return;
             }
           }
@@ -594,12 +592,6 @@
        */
       let lastPaint = -Infinity;
       let sceneVisible = false;
-      let momentModalOpen = false;
-      window.addEventListener("message", (event) => {
-        if (event.source !== parent || event.data?.type !== "my-space:modal-visibility") return;
-        momentModalOpen = event.data.open === true;
-        if (momentModalOpen) isResettingCamera = false;
-      });
       let frameRequest = 0;
 
       window.addEventListener("message", (event) => {
@@ -693,7 +685,7 @@
             }
 
             // 실제 카메라 시점 -> 선택된 개체 중심 사이의 시야 구간에 다른 개체가 들어오면 비켜나도록 유도
-            if (selectedEntity && controls && !momentModalOpen) {
+            if (selectedEntity && controls) {
               const camX = camera.position.x;
               const camZ = camera.position.z;
               const focusX = selectedEntity.group.position.x;
@@ -716,7 +708,7 @@
                     ent.group.position.z - closestZ,
                   );
                   const safeMargin =
-                    ent.radius + selectedEntity.radius * 0.85 + 1.8;
+                    ent.radius + selectedEntity.radius * t + 0.15;
 
                   if (distToSight < safeMargin) {
                     let awayX = ent.group.position.x - closestX;
@@ -731,10 +723,6 @@
                       awayX = -segZ / segLen;
                       awayZ = segX / segLen;
                     }
-
-                    ent.targetYaw = Math.atan2(awayX, awayZ);
-                    ent.targetSpeed = Math.max(ent.targetSpeed, 1.8);
-                    ent.changeTimer = 0;
 
                     const pushStrength =
                       ((safeMargin - distToSight) / safeMargin) * 3.2 * delta;
@@ -764,23 +752,11 @@
               Math.cos(ent.currentYaw) * ent.currentSpeed * delta;
           }
 
-          // 높이 0.5 기준 미세한 상하 부유 애니메이션
-          let selectJumpOffset = 0;
-          if (ent.selectJumpTimer > 0) {
-            const jumpDuration = 1.15;
-            ent.selectJumpTimer += delta;
-            if (ent.selectJumpTimer < jumpDuration) {
-              const progress = ent.selectJumpTimer / jumpDuration;
-              selectJumpOffset =
-                Math.sin(Math.PI * Math.pow(progress, 0.72)) * 1.8;
-            } else {
-              ent.selectJumpTimer = 0;
-            }
+          // 선택된 개체는 선택 직전의 높이를 유지합니다.
+          if (ent !== selectedEntity) {
+            ent.group.position.y =
+              FLOAT_BASE_HEIGHT + Math.sin(elapsed * 1.6 + ent.bobPhase) * 0.14;
           }
-          ent.group.position.y =
-            FLOAT_BASE_HEIGHT +
-            Math.sin(elapsed * 1.6 + ent.bobPhase) * 0.14 +
-            selectJumpOffset;
 
           // 캐릭터 바로 아래 바닥 그림자 위치 및 부유 높이에 따른 미세 크기·투명도 동기화
           if (ent.shadowMesh) {
@@ -913,7 +889,7 @@
             selectedViewDir = new THREE.Vector3(0, 0, 1);
           }
 
-          const baseY = FLOAT_BASE_HEIGHT;
+          const baseY = targetPos.y;
           const objectCenter = new THREE.Vector3(
             targetPos.x,
             baseY + selectedEntity.height * 0.45,
@@ -965,21 +941,6 @@
 
         if (camera.position.y < 0.6) {
           camera.position.y = 0.6;
-        }
-
-        if (momentModalOpen) {
-          for (const entity of floatingEntities) {
-            if (entity === selectedEntity) continue;
-            const position = entity.group.position;
-            const dx = position.x - camera.position.x;
-            const dz = position.z - camera.position.z;
-            const distance = Math.hypot(dx, dz);
-            const clearance = Math.max(13, entity.radius * 5);
-            if (distance >= clearance) continue;
-            const push = (clearance - distance) * Math.min(1, delta * 12);
-            position.x += distance > .001 ? dx / distance * push : 0;
-            position.z += distance > .001 ? dz / distance * push : -push;
-          }
         }
 
         if (paint) renderer.render(scene, camera);
@@ -1204,7 +1165,6 @@
           changeTimer: 0,
           nextChangeInterval: 3.0 + Math.random() * 2.0,
           bobPhase: Math.random() * Math.PI * 2,
-          selectJumpTimer: 0,
         };
         floatingEntities.push(entity);
       }

@@ -175,11 +175,35 @@ function taggedLayers(root) {
 
 function layout(id, incoming) {
   clearTimeout(pending);
+  const periods = Object.values(PERIODS);
+  const keepsCalendarCards = periods.includes(current) && periods.includes(id);
   current = id;
-  frame.replaceChildren(...incoming.childNodes);
+  if (keepsCalendarCards) {
+    const scene = frame.firstElementChild;
+    const nextScene = incoming.firstElementChild;
+    const cards = scene.querySelector(":scope > .updated-layer-302");
+    const nextCards = nextScene.querySelector(":scope > .updated-layer-302");
+    if (cards && nextCards) {
+      const nextChildren = [...nextScene.children];
+      const cardIndex = nextChildren.indexOf(nextCards);
+      for (const child of [...scene.children]) {
+        if (child !== cards) child.remove();
+      }
+      for (const attribute of nextScene.attributes) scene.setAttribute(attribute.name, attribute.value);
+      cards.before(...nextChildren.slice(0, cardIndex));
+      cards.after(...nextChildren.slice(cardIndex + 1));
+    } else {
+      frame.replaceChildren(nextScene);
+    }
+  } else {
+    frame.replaceChildren(...incoming.childNodes);
+  }
   restoreGradientStrokes(frame);
   if (momentTrack(id)?.name === "cards") keepOneGalleryLayerPerCard();
   restoreCalendarTypography(frame.firstElementChild, id);
+  alignCalendarMonthArrows(frame.firstElementChild);
+  matchCalendarDetailChart(frame.firstElementChild, id);
+  restoreCalendarSearchIcon(frame.firstElementChild, id);
   hotspots.replaceChildren();
   document.title = graph[id]?.name ?? "UI Design";
   const moment = momentTrack(id);
@@ -264,9 +288,23 @@ function addCalendarMomentControls() {
   }
 }
 
+function restoreCalendarSearchIcon(scene, id) {
+  const symbol = [...scene.querySelectorAll(".system-symbol")]
+    .find((element) => element.textContent.trim() === "⌕");
+  const slot = symbol?.parentElement ?? (id.startsWith("1882:") ? scene.querySelector(".layer-207") : null);
+  if (!slot) return;
+  scene.querySelectorAll(".calendar-icons .figma-search").forEach((icon) => icon.remove());
+  const icon = document.createElement("span");
+  icon.className = "calendar-search-magnifier";
+  icon.setAttribute("aria-hidden", "true");
+  slot.classList.add("calendar-search-icon-slot");
+  slot.replaceChildren(icon);
+}
+
 function addPeriodControls(id) {
   const scene = frame.firstElementChild;
   const visuals = [...scene.querySelectorAll('[data-name="Month"]')];
+  const isSearchTyping = id.startsWith("1882:");
   Object.entries(PERIODS).forEach(([period, target], index) => {
     const bounds = [PERIOD_LEFTS[index], 482.09, 89.464, 35.785];
     const visual = visuals.find((element) => element.textContent.trim() === period);
@@ -274,10 +312,11 @@ function addPeriodControls(id) {
       place(visual, bounds);
       visual.dataset.periodVisual = period;
       visual.inert = true;
+      if (isSearchTyping && period === "W") visual.classList.add("calendar-search-week");
       scene.append(visual);
     }
     const button = hotspot(bounds, period, () => show(target));
-    button.setAttribute("aria-pressed", String(target === id));
+    button.setAttribute("aria-pressed", String(target === id || (isSearchTyping && period === "W")));
     button.classList.add("period-control");
   });
 }
@@ -294,29 +333,32 @@ function animateCalendarChart(id) {
   if (!chart) return;
   const easing = "cubic-bezier(.35,.08,.25,1)";
   const plotDelay = 155;
-  const hasAreaPlot = id === PERIODS.W || id === PERIODS.M;
   chart.animate([
-    { clipPath: "inset(0 5% 76% round 18px)", opacity: hasAreaPlot ? 1 : .55 },
+    { clipPath: "inset(0 5% 76% round 18px)" },
     { clipPath: "inset(0 0 0 round 18px)", opacity: 1 }
   ], { id: "calendar-chart-unfold", duration: 575, fill: "backwards", easing });
   if (id === PERIODS["6M"]) {
-    const plot = chart.querySelector('[data-node-id$=";1637:1114"]');
-    plot?.animate([{ opacity: 0, scale: ".96" }, { opacity: 1, scale: "1" }], {
-      id: "calendar-chart-pie", duration: 610, delay: plotDelay, fill: "backwards", easing
-    });
+    const plot = chart.querySelector('[data-node-id$=";1637:1115"]');
+    if (plot) {
+      plot.classList.add("calendar-pie-sweep");
+      plot.animate([
+        { "--calendar-pie-angle": "0deg", opacity: 0 },
+        { "--calendar-pie-angle": "90deg", opacity: .22, offset: .25 },
+        { "--calendar-pie-angle": "270deg", opacity: .68, offset: .74 },
+        { "--calendar-pie-angle": "380deg", opacity: 1 }
+      ], { id: "calendar-chart-pie", duration: 900, delay: plotDelay, fill: "backwards", easing });
+    }
     return;
   }
   if (id === PERIODS.Y) {
-    const bars = [...chart.querySelectorAll('[data-name^="Charts/Columns&Bars/"]')]
-      .filter((bar) => bar.childElementCount);
-    const box = chart.getBoundingClientRect();
-    for (const bar of bars) {
-      const { left } = bar.getBoundingClientRect();
-      const delay = plotDelay + Math.max(0, (left - box.left) / box.width) * 110;
-      bar.animate([
-        { opacity: 0, scale: "1 .08", transformOrigin: "center bottom" },
-        { opacity: 1, scale: "1 1", transformOrigin: "center bottom" }
-      ], { id: "calendar-chart-bars", duration: 630, delay, fill: "backwards", easing });
+    const columns = chart.querySelector('[data-name="Columns"]');
+    if (columns) {
+      revealCalendarPlot(columns, plotDelay, easing);
+      columns.animate([
+        { opacity: .14 },
+        { opacity: .46, offset: .47 },
+        { opacity: 1 }
+      ], { id: "calendar-chart-bars-opacity", duration: 800, delay: plotDelay, fill: "backwards", easing });
     }
     return;
   }
@@ -326,6 +368,8 @@ function animateCalendarChart(id) {
   );
   for (const plot of plots) revealCalendarPlot(plot, plotDelay, easing);
   if (id === PERIODS.W) {
+    const purplePlot = frame.querySelector('[data-node-id="2131:893"]');
+    if (purplePlot) revealCalendarPlot(purplePlot, plotDelay, easing);
     const box = chart.getBoundingClientRect();
     for (const dot of chart.querySelectorAll('[data-name^="Oval"]')) {
       const { left } = dot.getBoundingClientRect();
@@ -436,11 +480,29 @@ function revealDetailLayer(element, duration, id) {
   ], { id, duration, fill: "backwards" });
 }
 
+const calendarDetailCharts = {
+  "2122:3790": ["2132:925", "pancake"],
+  "2122:4009": ["2132:924", "puzzle"]
+};
+
+function matchCalendarDetailChart(scene, id) {
+  const spec = calendarDetailCharts[id];
+  if (!spec) return;
+  const [originalId, name] = spec;
+  const original = scene.querySelector(`[data-node-id="${originalId}"]`);
+  const template = document.createElement("template");
+  template.innerHTML = frames["1579:4300"];
+  const chart = template.content.querySelector('[data-node-id="1579:4430"]');
+  chart.querySelector('[data-node-id="1579:4433"] img').src = `assets/calendar-detail-${name}.svg`;
+  Object.assign(chart.style, { position: "absolute", left: "173px", top: "807.58px" });
+  original.replaceWith(chart);
+}
+
 function animateCalendarDetail(scene, opensDetail) {
   const duration = 600;
   const offset = opensDetail ? 18 : -18;
   if (opensDetail) {
-    const plot = scene.querySelector('[data-node-id="1579:4433"], [data-node-id="2132:905"], [data-node-id="2132:911"]');
+    const plot = scene.querySelector('[data-node-id="1579:4433"]');
     if (plot) revealCalendarPlot(plot);
   }
   for (const { element, x, width } of momentPanelParts(scene)) {
@@ -669,7 +731,7 @@ function animateMomentModal(direction, duration, outgoing, hovering) {
 function show(id, transition, historyMode = "push", hovering = false) {
   if (isSpaceFrame(id)) {
     setGalleryHover(0);
-    history.pushState({ openedMySpace: true }, "", "#my-space");
+    history.pushState(null, "", "#my-space");
     syncLocation();
     return;
   }
@@ -935,7 +997,6 @@ hotspots.addEventListener("click", (event) => {
 });
 canvas.addEventListener("dragstart", (event) => event.preventDefault());
 const mySpace = document.querySelector("#my-space-content");
-const mySpaceBack = document.querySelector("#my-space-back");
 
 function syncLocation() {
   const showsMySpace = location.hash === "#my-space"
@@ -945,7 +1006,8 @@ function syncLocation() {
   mySpace.setAttribute("aria-hidden", String(!showsMySpace));
   if (showsMySpace) {
     document.title = "나의 공간";
-    mySpaceBack.focus({ preventScroll: true });
+    document.querySelector("#my-space-navigation").shadowRoot
+      ?.querySelector('[aria-label="홈"]')?.focus({ preventScroll: true });
     return;
   }
   fitCanvas();
@@ -953,13 +1015,5 @@ function syncLocation() {
   document.title = graph[current]?.name ?? "UI Design";
 }
 
-mySpaceBack.addEventListener("click", () => {
-  if (history.state?.openedMySpace) {
-    history.back();
-  } else {
-    history.replaceState(null, "", "index.html");
-    syncLocation();
-  }
-});
 window.addEventListener("popstate", syncLocation);
 syncLocation();

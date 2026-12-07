@@ -2682,8 +2682,30 @@ const figmaStrokes = {
 };
 
 function restoreGradientStrokes(root) {
+  for (const image of root.querySelectorAll('[data-name="icon/mic"] img')) {
+    if (image.getAttribute("src") !== "assets/gnb-mic.svg") image.src = "assets/gnb-mic.svg";
+  }
   for (const layer of root.querySelectorAll("[data-node-id]")) {
-    const stroke = figmaStrokes[layer.dataset.strokeSource ?? layer.dataset.nodeId];
+    const isNavigationOutline = layer.matches(".layer-73, .updated-layer-73");
+    const isModalOutline = layer.matches(
+      ".layer-134, .layer-922, .layer-1034, .layer-1267, .layer-1318, .layer-1397, .updated-layer-134, .updated-layer-799"
+    ) || (layer.matches(".updated-layer-12") && layer.closest('[data-name^="나의 공간 - 순간"]'));
+    const isFirstNavigationTab = layer.matches(
+      ".layer-75, .layer-318, .layer-798, .updated-layer-75, .updated-layer-316"
+    );
+    const isOtherNavigationTab = layer.matches(
+      ".layer-76, .layer-77, .layer-319, .layer-320, .layer-799, .updated-layer-76, .updated-layer-77, .updated-layer-317, .updated-layer-318"
+    );
+    if (isFirstNavigationTab || isOtherNavigationTab) {
+      layer.style.borderStyle = "solid";
+      layer.style.borderWidth = isFirstNavigationTab ? "2px" : "1px";
+    }
+    const strokeSource = isNavigationOutline ? "1600:2020"
+      : isFirstNavigationTab ? "2121:3416"
+      : isOtherNavigationTab ? "2121:3417"
+      : isModalOutline ? "1626:3135"
+      : layer.dataset.strokeSource ?? layer.dataset.nodeId;
+    const stroke = figmaStrokes[strokeSource];
     if (!stroke) continue;
     const [gradient, weight, outside] = stroke;
     const borderWidth = (element) => parseFloat(getComputedStyle(element).borderTopWidth) || 0;

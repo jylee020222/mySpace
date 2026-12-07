@@ -122,7 +122,6 @@
     close.append(...closeArtwork.childNodes);
     closeArtwork.replaceWith(close);
     close.addEventListener("click", () => closeMoment());
-    viewer.contentWindow.postMessage({ type: "my-space:modal-visibility", open: true }, "*");
     stage.replaceChildren(content);
     dialog.dataset.motion = "open";
     dialog.showModal();
@@ -144,7 +143,6 @@
     clearTimeout(closeTimer);
     popupMotion?.cancel();
     popupMotion = undefined;
-    viewer.contentWindow.postMessage({ type: "my-space:modal-visibility", open: false }, "*");
     dialog.close();
     delete dialog.dataset.motion;
     stage.replaceChildren();
