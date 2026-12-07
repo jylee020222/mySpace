@@ -78,6 +78,7 @@
   let popupMotion;
   let closing = false;
   let closeTimer;
+  const openMomentOnSelection = false;
   const momentByFile = new Map([
     ["1. Ukulele.glb", ["1579:1616", "1579:1718", "1579:1741", "1579:1721"]],
     ["2. Sleep_Mask_Pillow.glb", ["1579:1972", "1579:2074", "1579:2097", "2003:1507"]],
@@ -96,7 +97,7 @@
       if (!loading.hidden) loading.textContent = "일부 캐릭터를 불러오지 못했어요.";
       return;
     }
-    if (event.data?.type !== "my-space:moment" || space.inert) return;
+    if (!openMomentOnSelection || event.data?.type !== "my-space:moment" || space.inert) return;
 
     const moment = momentByFile.get(event.data.fileName);
     if (!moment || dialog.open) return;

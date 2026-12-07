@@ -27,18 +27,7 @@
       position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none;
       padding: 0; border: 0; overflow: clip; background: transparent;
     }
-    #my-space-moment::backdrop { background: rgb(33 40 66 / 34%); }
-    #my-space-moment[data-motion="open"]::backdrop {
-      animation: moment-backdrop-in 300ms ease-out both;
-    }
-    #my-space-moment[data-motion="close"]::backdrop {
-      animation: moment-backdrop-out 210ms ease-in both;
-    }
-    @keyframes moment-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
-    @keyframes moment-backdrop-out { from { opacity: 1; } to { opacity: 0; } }
-    @media (prefers-reduced-motion: reduce) {
-      #my-space-moment::backdrop { animation: none !important; }
-    }
+    #my-space-moment::backdrop { background: transparent; }
     #my-space-moment-frame { position: absolute; inset: 0; }
   </style>
   <script defer src="my-space-data.js"></script>

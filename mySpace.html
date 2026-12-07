@@ -445,7 +445,6 @@
               }
 
               selectedEntity = matchedEntity;
-              momentModalOpen = true;
               parent.postMessage({ type: "my-space:moment", fileName: matchedEntity.fileName.split("/").pop() }, "*");
               // 시선의 z축 방향은 -z를 유지하도록 카메라가 캐릭터의 +z 쪽 위치로 이동
               selectedViewDir = new THREE.Vector3(0, 0, 1);
