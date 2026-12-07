@@ -393,8 +393,6 @@
         setupPointerSelection(renderer.domElement);
         setupDragAndDrop();
 
-        // 8. 설정된 같은 폴더의 GLB 파일들 자동 로드
-        loadConfiguredGLBFiles();
       }
 
       /**
@@ -1085,8 +1083,9 @@
       ]);
 
       async function loadConfiguredGLBFiles() {
-        const names = GLB_FILE_NAMES.map((name) => name.trim().replace(/^\.?\//, "").normalize("NFC"))
-          .filter(Boolean);
+        const names = [...new Set(GLB_FILE_NAMES
+          .map((name) => name.trim().replace(/^\.?\//, "").normalize("NFC"))
+          .filter(Boolean))];
         const featured = names.filter((name) => FEATURED_GLB_FILES.has(name));
         const background = names.filter((name) => !FEATURED_GLB_FILES.has(name));
         const failed = [];
@@ -1264,11 +1263,11 @@
       }
 
       // DOM 준비 즉시 초기화 및 애니메이션 루프 시작
-      function startSceneOnce() {
-        if (startSceneOnce._started) return;
-        startSceneOnce._started = true;
+      function startScene() {
         try {
           init();
+          // Start fetching once on document startup, even while index.html displays another view.
+          void loadConfiguredGLBFiles();
           animate();
           // Covered iframes can stop receiving animation frames. Keep their scene state advancing.
           setInterval(() => {
@@ -1280,13 +1279,12 @@
       }
 
       if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", startSceneOnce, {
+        document.addEventListener("DOMContentLoaded", startScene, {
           once: true,
         });
       } else {
-        startSceneOnce();
+        startScene();
       }
-      window.addEventListener("load", startSceneOnce, { once: true });
     </script>
   </body>
 </html>

@@ -13,6 +13,7 @@
     left: "50%", top: "50%", transformOrigin: "center",
     color: "#202b5c", fontFamily: '"Apple SD Gothic Neo", "Malgun Gothic", sans-serif'
   });
+  styles.addEventListener("load", () => restoreGradientStrokes(stage));
   root.append(styles, stage);
 
   const navRoot = document.querySelector("#my-space-navigation").attachShadow({ mode: "open" });
@@ -23,8 +24,22 @@
   const source = document.createElement("template");
   source.innerHTML = mySpaceMomentFrames["1579:1616"];
   navStage.append(source.content.querySelector('[data-node-id="2122:3616"]'));
-  navRoot.append(navStyles, navStage);
   navStyles.addEventListener("load", () => restoreGradientStrokes(navStage));
+  navRoot.append(navStyles, navStage);
+
+  function styleNavigation(container) {
+    const strokeSources = [
+      [".updated-layer-73", "1600:2087"],
+      [".updated-layer-75", "2121:3418"],
+      [".updated-layer-76", "2121:3418"],
+      [".updated-layer-77", "1600:2021"]
+    ];
+    for (const [selector, sourceId] of strokeSources) {
+      const item = container.querySelector(selector);
+      if (item) item.dataset.strokeSource = sourceId;
+    }
+  }
+  styleNavigation(navStage);
 
   function fitNav() {
     const scale = Math.min(document.documentElement.clientWidth / 1920, window.innerHeight / 1080);
@@ -102,10 +117,12 @@
     closeArtwork.replaceWith(close);
     close.addEventListener("click", () => closeMoment());
     viewer.contentWindow.postMessage({ type: "my-space:modal-visibility", open: true }, "*");
+    styleNavigation(stage);
     wireNavigation(stage.firstElementChild, true);
     dialog.dataset.motion = "open";
     dialog.showModal();
     fitMoment();
+    wireTagEditMotion(stage);
     restoreGradientStrokes(stage);
     close.focus({ preventScroll: true });
     if (!reduceMotion.matches) {

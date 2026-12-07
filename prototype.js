@@ -226,6 +226,13 @@ function layout(id, incoming) {
     addCalendarMomentControls();
   }
   if (hasPeriods) addPeriodControls(id);
+  const canvasBounds = canvas.getBoundingClientRect();
+  const scale = canvasBounds.width / 1920;
+  wireTagEditMotion(frame, (bounds, title) => hotspot([
+    (bounds.left - canvasBounds.left) / scale - 3,
+    (bounds.top - canvasBounds.top) / scale - 3,
+    bounds.width / scale + 6, bounds.height / scale + 6
+  ], title));
   syncMomentPagination(id);
 }
 
@@ -275,6 +282,13 @@ function addPeriodControls(id) {
   });
 }
 
+function revealCalendarPlot(plot, delay = 155, easing = "cubic-bezier(.35,.08,.25,1)") {
+  plot.animate([
+    { clipPath: "inset(0 100% 0 0)" },
+    { clipPath: "inset(0)" }
+  ], { id: "calendar-chart-trace", duration: 690, delay, fill: "backwards", easing });
+}
+
 function animateCalendarChart(id) {
   const chart = frame.querySelector('[data-name="Chart_Duration"]');
   if (!chart) return;
@@ -310,12 +324,7 @@ function animateCalendarChart(id) {
   const plots = chart.querySelectorAll(
     '[data-name^="Area_"][data-node-id], [data-name^="Line_"], [data-node-id$=";1637:1077"], [data-node-id$=";1637:1079"]'
   );
-  for (const plot of plots) {
-    plot.animate([
-      { clipPath: "inset(0 100% 0 0)" },
-      { clipPath: "inset(0)" }
-    ], { id: "calendar-chart-trace", duration: 690, delay: plotDelay, fill: "backwards", easing });
-  }
+  for (const plot of plots) revealCalendarPlot(plot, plotDelay, easing);
   if (id === PERIODS.W) {
     const box = chart.getBoundingClientRect();
     for (const dot of chart.querySelectorAll('[data-name^="Oval"]')) {
@@ -430,6 +439,10 @@ function revealDetailLayer(element, duration, id) {
 function animateCalendarDetail(scene, opensDetail) {
   const duration = 600;
   const offset = opensDetail ? 18 : -18;
+  if (opensDetail) {
+    const plot = scene.querySelector('[data-node-id="1579:4433"], [data-node-id="2132:905"], [data-node-id="2132:911"]');
+    if (plot) revealCalendarPlot(plot);
+  }
   for (const { element, x, width } of momentPanelParts(scene)) {
     if (x < 625 || width > 1240) continue;
     revealDetailLayer(element, duration, "calendar-detail-reveal");

@@ -2683,7 +2683,7 @@ const figmaStrokes = {
 
 function restoreGradientStrokes(root) {
   for (const layer of root.querySelectorAll("[data-node-id]")) {
-    const stroke = figmaStrokes[layer.dataset.nodeId];
+    const stroke = figmaStrokes[layer.dataset.strokeSource ?? layer.dataset.nodeId];
     if (!stroke) continue;
     const [gradient, weight, outside] = stroke;
     const borderWidth = (element) => parseFloat(getComputedStyle(element).borderTopWidth) || 0;
